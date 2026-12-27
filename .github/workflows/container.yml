@@ -1,0 +1,23 @@
+name: Cloud container
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: smoke-test
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test private API and web gateway
+        run: |
+          docker build --build-arg NEXT_PUBLIC_SUPABASE_URL --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY -t scene .
+          docker run -d --name smoke -p 127.0.0.1:3000:3000 -v scene-data:/data \
+            -e NEXT_PUBLIC_SUPABASE_URL -e NEXT_PUBLIC_SUPABASE_ANON_KEY \
+            -e SUPABASE_SERVICE_ROLE_KEY=smoke -e ADMIN_EMAIL=test@example.invalid \
+            -e CLOUD_KEY_SECRET="$(openssl rand -base64 32)" scene
+          trap 'docker logs smoke' EXIT
+          curl -fsS --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:3000/api/inference/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:3000' -d '{}' http://127.0.0.1:3000/api/team)" = 401

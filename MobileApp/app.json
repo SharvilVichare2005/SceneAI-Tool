@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MobileApp",
+    "name": "SceneAI",
     "slug": "MobileApp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,8 +11,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Fotoğraf çekmek için kamera erişimi gereklidir.",
-        "NSPhotoLibraryUsageDescription": "Fotoğraf seçmek için galeri erişimi gereklidir."
+        "NSCameraUsageDescription": "Allow SceneAI to capture images for your projects.",
+        "NSPhotoLibraryUsageDescription": "Allow SceneAI to import images for annotation."
       }
     },
     "android": {
@@ -51,22 +51,19 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Fotoğraf çekmek için kamera erişimi gereklidir."
+          "cameraPermission": "Allow SceneAI to capture images for your projects."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Fotoğraf seçmek için galeri erişimi gereklidir."
+          "photosPermission": "Allow SceneAI to import images for annotation."
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    },
-    "extra": {
-      "moondreamApiKey": "${MOONDREAM_API_KEY}"
     }
   }
 }

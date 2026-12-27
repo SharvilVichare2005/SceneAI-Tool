@@ -187,12 +187,12 @@ export function SettingsMenu({ visible, onClose }: SettingsMenuProps) {
                         activeOpacity={0.8}
                     >
                         <ThemedText style={styles.languageButtonText}>
-                            {language === 'en' ? 'TR' : 'EN'}
+                            {({en:'हिंदी',hi:'मराठी',mr:'TR',tr:'EN'})[language]}
                         </ThemedText>
                     </TouchableOpacity>
 
                     <ThemedText style={[styles.languageHint, { color: colors.textSecondary }]}>
-                        {language === 'en' ? 'Switch to Turkish' : 'İngilizce\'ye geç'}
+                        {({en:'Switch to Hindi',hi:'मराठी चुनें',mr:'तुर्की निवडा',tr:'İngilizce'})[language]}
                     </ThemedText>
                 </View>
 
@@ -243,11 +243,11 @@ export function SettingsMenu({ visible, onClose }: SettingsMenuProps) {
 
 const styles = StyleSheet.create({
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         zIndex: 1000,
     },
     backdrop: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: 'rgba(0, 0, 0, 0.5)',
     },
     backdropPressable: {

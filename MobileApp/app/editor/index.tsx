@@ -5,6 +5,7 @@
  * Each layer can be moved, scaled, and rotated independently
  */
 
+import {Navbar} from '@/components/Navbar';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
     StyleSheet,
@@ -169,7 +170,7 @@ export default function EditorScreen() {
     const colors = Colors[colorScheme];
 
     // Canvas ref for capturing
-    const canvasRef = useRef<View>(null);
+    const canvasRef = useRef<React.ElementRef<typeof View>>(null);
 
     // State
     const [canvasSize, setCanvasSize] = useState<CanvasSizeKey>('medium');
@@ -504,6 +505,7 @@ export default function EditorScreen() {
 
     return (
         <GestureHandlerRootView style={styles.gestureRoot}>
+            <Navbar/>
             <ThemedView style={styles.container}>
                 {/* Header */}
                 <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -876,7 +878,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingTop: 50,
+        paddingTop: 10,
         paddingBottom: 12,
         borderBottomWidth: 1,
     },

@@ -1,6 +1,6 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+@custom-variant dark (&:where(.dark,.dark *));
 
 :root {
   color-scheme: light;
@@ -29,3 +29,108 @@ body {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+:root{--ink:#161c36;--accent:#5939db;--line:#dfe2ee;--paper:white;--wash:#f6f7fc}
+.dark{--ink:#f2f2ff;--line:#343957;--paper:#191c33;--wash:#101328;--accent:#ac9aff}
+body{background:var(--wash);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+button,summary{cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.studio :is(input,select),.panel{border:1px solid var(--line);border-radius:14px;padding:.8rem 1rem;background:var(--paper);min-width:0}
+.panel{padding:1.5rem;border-radius:22px;box-shadow:0 6px 24px #25205906}
+.cta{display:inline-flex;gap:.6rem;align-items:center;justify-content:center;background:#5939db;color:white;border-radius:13px;padding:.85rem 1.3rem;font-weight:650;box-shadow:0 5px 18px #6238ff24;transition:transform .2s}
+.cta:hover{transform:translateY(-2px)}.cta:active{transform:scale(.97)}
+.aurora{background:radial-gradient(ellipse at 20% 90%,#e06094,transparent 50%),linear-gradient(135deg,#151044,#5531c7 60%,#206eaf);background-size:140% 140%;animation:drift 10s infinite alternate}
+@keyframes drift{to{background-position:100% 80%}}
+@keyframes reveal{from{opacity:0;transform:translateY(8px)}}
+.panel,.studio svg rect{animation:reveal .4s ease-out}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+
+.scene-page{animation:reveal .22s ease-out}
+[hidden]{display:none!important}
+.studio button:focus-visible,.studio a:focus-visible{outline:3px solid #9272ff;outline-offset:4px}
+@media(prefers-reduced-motion:no-preference){body{transition:background .25s,color .25s}}
+
+.review{margin-block:1.25rem}
+.review nav{border-bottom:1px solid var(--line)}
+.review nav button,.subtle{display:inline-flex;align-items:center;gap:.45rem;padding:.72rem .95rem;font-size:.875rem;font-weight:600;border-radius:.7rem}
+.subtle{background:var(--paper);border:1px solid var(--line)}
+.review nav button{border-radius:.65rem .65rem 0 0;border-bottom:3px solid transparent}
+.review nav button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.review h2{font-size:1.3rem;font-weight:700}
+.review button:hover,.subtle:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.studio input[type=range],.studio input[type=checkbox]{padding:0;accent-color:var(--accent)}
+.studio input[type=range]{width:100px}
+.studio button:disabled{cursor:not-allowed}
+
+.stats article{position:relative;overflow:hidden;border-radius:16px;font-size:.875rem;font-weight:600}
+.stats article:before{content:"";display:block;background:var(--accent);width:28px;height:4px;margin-bottom:1rem;border-radius:10px}
+.stats article:nth-child(2):before{background:#2d9cb8}
+.stats article:nth-child(3):before{background:#159d78}
+.stats article:nth-child(4):before{background:#dc9140}
+.project-card{padding:14px;transition:transform .2s,border-color .2s}
+.project-card:hover{transform:translateY(-3px);border-color:var(--accent)}
+.cover{display:grid;align-items:center;justify-items:center;background:var(--wash);border-radius:12px;color:var(--accent);aspect-ratio:16/9;overflow:hidden}
+.cover>div{width:100%}
+.cover img{width:100%;display:block}
+.toolbox{background:var(--paper);border-radius:16px;padding:14px;border:1px solid var(--line)}
+.toolbox :is(input,select,button){font-size:.875rem;max-width:100%}
+.toolbox button:not(.cta){font-weight:650;color:var(--accent)}
+.review article{transition:border-color .2s}
+.review article:has(input:checked){border-color:var(--accent)}
+.review article img{display:block}
+@media(max-width:640px){.studio .panel{padding:1rem}.studio select,.studio input{max-width:100%}.studio h1{overflow-wrap:anywhere}}
+
+.lab header,.lab label{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.lab header>svg{color:var(--accent)}
+.lab header button,.lab header label{margin-left:auto}
+.lab label,.lab p,.lab table{font-size:.875rem;line-height:1.65}
+.lab p{opacity:.82}
+.lab strong{display:block;font-size:clamp(1.2rem,3vw,2rem);font-weight:650;letter-spacing:-.045em}
+.lab table{width:100%;text-align:right;font-variant-numeric:tabular-nums}
+.lab :is(th,td){padding:.85rem;border-bottom:1px solid var(--line)}
+.lab :is(th,td):first-child{text-align:left}
+.lab thead{background:var(--wash)}
+.lab input[type=file]{max-width:100%}
+.lab input::file-selector-button{color:var(--accent);cursor:pointer;font-weight:600;margin-right:.6rem}
+
+:root{--ink:#14213b;--accent:#2456cb;--line:#dce3ee;--paper:#fff;--wash:#f4f7fb}
+.dark{--ink:#ebf2ff;--accent:#92b6ff;--line:#293852;--paper:#152137;--wash:#0c1426}
+.console{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:100dvh}
+.console>aside{background:#101c33}
+.rail{position:sticky;top:0;height:100dvh;overflow:auto;display:flex;flex-direction:column;gap:22px;padding:14px 12px;background:linear-gradient(155deg,#15294a,#101c33 45%);color:#bccde5;font:500 14px/1.5 system-ui}
+.rail a,.rail footer,.command{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:7px}
+.rail .wordmark{font-size:21px;font-weight:750;color:white;letter-spacing:-.8px;padding-block:3px}
+.rail .wordmark svg,.rail a[aria-current] svg{color:#63efd9}
+.rail h2{font-size:10px;font-weight:700;color:#8ea5c6;text-transform:uppercase;letter-spacing:.14em;padding:0 13px 7px}
+.rail a:hover{background:#ffffff0a;color:white}
+.rail a[aria-current]{background:#264877;color:white;box-shadow:inset 3px 0 #63efd9}
+.rail footer{margin-top:auto;border-top:1px solid #ffffff20;border-radius:0;padding-top:18px}
+.command{min-height:58px;border-radius:0;border-bottom:1px solid var(--line);background:var(--paper);padding:8px clamp(12px,2vw,32px);font-size:14px}
+.console>dialog{width:270px;max-height:100dvh;margin:0;position:fixed}
+.console>dialog::backdrop{background:#050e2177}
+.console .min-h-screen{min-height:calc(100dvh - 58px)}
+.console h1{letter-spacing:-.04em}
+.console :is(.rounded-3xl,.rounded-2xl),.panel,.stats article{border-radius:11px}
+.panel{padding:1.2rem;box-shadow:0 2px 4px #10295505}
+.studio :is(input,select),.subtle,.share-btn,.cta{border-radius:7px;padding:.62rem .88rem;font-size:14px}
+.studio :is(input,select):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cta,.share-btn{background:#2456cb;color:white;box-shadow:0 2px 3px #153b771a;font-weight:600}
+.cta:hover,.share-btn:hover{background:#1946ae}
+.stats article:before{position:absolute;width:4px;height:55%;left:0;top:22%}
+.stats article:nth-child(2):before{background:#009b91}
+.project-card .cover{border-radius:7px;background:repeating-linear-gradient(135deg,transparent 0 9px,#6181ac11 9px 10px),var(--wash)}
+.project-card progress{height:8px;accent-color:#059e94}
+.view-option[aria-pressed=true]{background:var(--accent);color:var(--paper)}
+.team-room{border-left:4px solid #0caf9f;font-size:14px;overflow-wrap:anywhere}
+.team-room header>svg,.team-room article button{color:#099c91}
+.team-room label input{margin-left:6px;max-width:100%}
+.team-room summary{color:var(--accent)}
+.team-room input{max-width:100%;margin-left:0}
+.launch>nav{border-bottom:1px solid var(--line)}
+.launch>section:first-of-type{position:relative;isolation:isolate}
+.launch>section:first-of-type:before{content:"";position:absolute;inset:0;background:radial-gradient(#5b91d24a 1px,transparent 1px) 0 0/18px 18px;mask-image:linear-gradient(100deg,transparent 24%,black);z-index:-1}
+.launch>section:first-of-type>.panel{background:#101c33;color:#f1f7ff;--accent:#63efd9;box-shadow:0 26px 56px -22px #143a7b80;border:1px solid #365073}
+.launch>section:first-of-type>.panel input{color:var(--ink)}
+.aurora{background:radial-gradient(ellipse at bottom left,#078988,transparent 60%),linear-gradient(145deg,#101c33,#244f9c)}
+@media(min-width:768px){.project-list .project-card{grid-template-columns:90px minmax(0,1fr) auto auto;align-items:center;font-size:13px;padding:10px 16px}.project-list progress{grid-column:2/-1}.project-list .cover{grid-row:span 2}}
+@media(max-width:1023px){.console{display:block}.console>aside{display:none}}
+@media(max-width:520px){.team-room label input{display:block;width:100%;margin:4px 0}.command{gap:6px;font-size:12px}}

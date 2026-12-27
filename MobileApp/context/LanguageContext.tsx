@@ -19,7 +19,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     const [language, setLanguage] = useState<Language>('en');
 
     const toggleLanguage = useCallback(() => {
-        setLanguage((prev) => (prev === 'en' ? 'tr' : 'en'));
+        setLanguage((prev) => (prev==='en'?'hi':prev==='hi'?'mr':prev==='mr'?'tr':'en'));
     }, []);
 
     const t = useCallback(

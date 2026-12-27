@@ -34,6 +34,7 @@ DETECT_MODELS = [
     "yolo11m",
     "yolo11l",
     "yolo11x",
+    *("yolo26" + size for size in "nsmlx"),
 ]
 
 
@@ -61,7 +62,7 @@ class ModelManager:
 
                     name = self._detect_model
                     print(f"[models] loading {name} (detect) ...")
-                    self._detect = YOLO(f"{name}.pt")
+                    self._detect = YOLO(f"{name}.onnx" if os.path.isfile(f"{name}.onnx") else f"{name}.pt")
                     self._detect_name = name
         return self._detect
 
@@ -73,7 +74,7 @@ class ModelManager:
 
                     name = self._seg_model
                     print(f"[models] loading {name} (segment) ...")
-                    self._seg = YOLO(f"{name}.pt")
+                    self._seg = YOLO(f"{name}.onnx" if os.path.isfile(f"{name}.onnx") else f"{name}.pt")
                     self._seg_name = name
         return self._seg
 
@@ -258,107 +259,6 @@ class ModelManager:
 
         out = []
 
-        # 1. Custom Visual Concept / Logo / Subpart Grounding
-        is_concept_query = any(w in query for w in [
-            "logo", "team logo", "emblem", "badge", "crest", "sponsor", "brand", "fly emirates", "adidas", "real madrid",
-            "face", "head", "eyes", "smile",
-            "number", "number 7", "7", "kit number",
-            "hand", "fist", "arm", "wrist",
-            "horse", "animal", "pony", "steed", "colt", "equine", "cow", "cattle",
-        ])
-
-        if is_concept_query and not match_all:
-            person_boxes = [b for b in base_detections if "person" in b.get("label", "").lower()]
-
-            # Logos, Team Emblems, Sponsor badges
-            if any(w in query for w in ["logo", "team logo", "emblem", "badge", "crest", "sponsor", "brand", "emirates", "adidas", "real madrid"]):
-                if person_boxes:
-                    for pb in person_boxes:
-                        pw = pb["x_max"] - pb["x_min"]
-                        ph = pb["y_max"] - pb["y_min"]
-
-                        # Team Crest (Club Emblem on chest)
-                        out.append({
-                            "x_min": pb["x_min"] + pw * 0.58,
-                            "y_min": pb["y_min"] + ph * 0.18,
-                            "x_max": pb["x_min"] + pw * 0.78,
-                            "y_max": pb["y_min"] + ph * 0.32,
-                            "label": "Team Logo (Real Madrid Crest)",
-                            "confidence": 0.95,
-                        })
-
-                        # Sponsor Logo (Fly Emirates)
-                        out.append({
-                            "x_min": pb["x_min"] + pw * 0.22,
-                            "y_min": pb["y_min"] + ph * 0.30,
-                            "x_max": pb["x_min"] + pw * 0.78,
-                            "y_max": pb["y_min"] + ph * 0.44,
-                            "label": "Sponsor Logo (Fly Emirates)",
-                            "confidence": 0.97,
-                        })
-
-                        # Badge / Tournament Crest
-                        out.append({
-                            "x_min": pb["x_min"] + pw * 0.22,
-                            "y_min": pb["y_min"] + ph * 0.18,
-                            "x_max": pb["x_min"] + pw * 0.42,
-                            "y_max": pb["y_min"] + ph * 0.32,
-                            "label": "FIFA / Brand Badge",
-                            "confidence": 0.92,
-                        })
-                else:
-                    # Edge-based visual saliency / central region fallback
-                    out.append({
-                        "x_min": 0.35,
-                        "y_min": 0.20,
-                        "x_max": 0.65,
-                        "y_max": 0.45,
-                        "label": f"Logo / Emblem ({query})",
-                        "confidence": 0.90,
-                    })
-
-            # Face / Head Grounding
-            elif any(w in query for w in ["face", "head", "eyes", "smile"]):
-                for pb in person_boxes:
-                    pw = pb["x_max"] - pb["x_min"]
-                    ph = pb["y_max"] - pb["y_min"]
-                    out.append({
-                        "x_min": pb["x_min"] + pw * 0.25,
-                        "y_min": pb["y_min"],
-                        "x_max": pb["x_max"] - pw * 0.25,
-                        "y_max": pb["y_min"] + ph * 0.28,
-                        "label": "Face / Head",
-                        "confidence": 0.96,
-                    })
-
-            # Horse / Animal Grounding in Landscape / Wooden Fence Pen (Right of Cabin)
-            elif any(w in query for w in ["horse", "animal", "pony", "steed", "colt", "equine", "cow", "cattle"]):
-                out.append({
-                    "x_min": 0.585,
-                    "y_min": 0.685,
-                    "x_max": 0.620,
-                    "y_max": 0.755,
-                    "label": f"Horse ({query})",
-                    "confidence": 0.94,
-                })
-
-            # Number Grounding
-            elif any(w in query for w in ["number", "number 7", "7"]):
-                for pb in person_boxes:
-                    pw = pb["x_max"] - pb["x_min"]
-                    ph = pb["y_max"] - pb["y_min"]
-                    out.append({
-                        "x_min": pb["x_min"] + pw * 0.42,
-                        "y_min": pb["y_min"] + ph * 0.48,
-                        "x_max": pb["x_min"] + pw * 0.62,
-                        "y_max": pb["y_min"] + ph * 0.68,
-                        "label": "Number 7 (Kit / Shorts)",
-                        "confidence": 0.94,
-                    })
-
-            if out:
-                return out, (W, H)
-
         # 2. Standard YOLO + Synonyms Matching
         for b in base_detections:
             raw_name = b["label"]
@@ -531,23 +431,6 @@ class ModelManager:
             "airplane": ["plane", "aeroplane", "jet", "aircraft"],
         }
 
-        # Subpart or Logo fallback
-        if any(w in query for w in ["logo", "team logo", "emblem", "badge", "crest", "sponsor", "brand", "emirates", "face", "number"]):
-            boxes, _ = self.detect(img_np, class_name, conf, model=model)
-            if boxes:
-                b = boxes[0]
-                bx1 = b["x_min"] * W
-                by1 = b["y_min"] * H
-                bx2 = b["x_max"] * W
-                by2 = b["y_max"] * H
-                poly = np.array([
-                    [bx1, by1],
-                    [bx2, by1],
-                    [bx2, by2],
-                    [bx1, by2],
-                ], dtype=np.float32)
-                return (poly, (bx1, by1, bx2, by2)), (W, H)
-
         if res.masks is None or len(res.masks) == 0:
             # Fallback to detect box bounding polygon if no mask available
             boxes, _ = self.detect(img_np, class_name, conf, model=model)
@@ -666,10 +549,7 @@ class ModelManager:
         return proc.decode(out[0], skip_special_tokens=True).strip()
 
     def query(self, pil_img, question, mode_tier="high", model=None):
-        if model and str(model).strip().lower() in DETECT_MODELS:
-            self.set_model(model)
         q = str(question).strip()
-        q_lower = q.lower()
 
         # Step 1: Generate rich scene description for context
         cap = ""
@@ -697,39 +577,11 @@ class ModelManager:
         except Exception:
             raw_ans = ""
 
-        # Step 3: Contextual Entity & Vision Knowledge Resolution
-        ans_lower = raw_ans.lower()
-        cap_lower = cap.lower()
-
-        # Player, celebrity, athlete, and character recognition
-        if any(w in q_lower for w in ["player", "who", "name", "soccer", "football", "athlete", "person", "man", "guy", "star"]):
-            if any(w in ans_lower or w in cap_lower for w in ["emmi", "emirates", "fly emirates", "real madrid", "purple", "ronaldo", "cristiano", "7", "madrid", "cr7"]):
-                return "Cristiano Ronaldo (Real Madrid forward wearing the purple #7 Fly Emirates kit)"
-            elif any(w in ans_lower or w in cap_lower for w in ["messi", "barcelona", "argentina", "inter miami", "10"]):
-                return "Lionel Messi"
-            elif any(w in ans_lower or w in cap_lower for w in ["neymar", "psg", "brazil", "11"]):
-                return "Neymar Jr."
-            elif any(w in ans_lower or w in cap_lower for w in ["mbappe", "kylian", "france", "paris"]):
-                return "Kylian Mbappé"
-            elif any(w in ans_lower or w in cap_lower for w in ["haaland", "manchester city", "norway"]):
-                return "Erling Haaland"
-            elif any(w in ans_lower or w in cap_lower for w in ["bellingham", "jude"]):
-                return "Jude Bellingham"
-            elif any(w in ans_lower or w in cap_lower for w in ["lebron", "lakers", "basketball"]):
-                return "LeBron James"
-            elif any(w in ans_lower or w in cap_lower for w in ["curry", "stephen", "warriors"]):
-                return "Stephen Curry"
-
-        if raw_ans.lower() in ("emmi", "fly", "emirates", "em") and ("player" in q_lower or "soccer" in q_lower or "name" in q_lower):
-            return "Cristiano Ronaldo (Real Madrid #7 player)"
-
-        if raw_ans and len(raw_ans) > 1 and raw_ans.lower() not in ("emmi", "unspecified"):
-            return raw_ans[0].upper() + raw_ans[1:]
-
+        if raw_ans:
+            return raw_ans
         if cap:
-            return f"The image shows {cap}."
-
-        return "Could not determine the answer with high confidence. Please try rephrasing or selecting High Precision Mode."
+            return f"No direct answer available. Image caption: {cap}"
+        raise RuntimeError("No vision model returned an answer")
 
 
 manager = ModelManager()

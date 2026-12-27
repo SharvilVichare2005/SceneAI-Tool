@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
@@ -21,17 +21,18 @@ function RootLayoutContent() {
         <Stack.Screen name="editor" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={'light'} />
     </NavigationThemeProvider>
   );
 }
 
+import {Account} from "../components/Account";
 export default function RootLayout() {
   return (
     <ThemeProvider>
       <LanguageProvider>
         <ApiKeyProvider>
-          <RootLayoutContent />
+          <Account><RootLayoutContent /></Account>
         </ApiKeyProvider>
       </LanguageProvider>
     </ThemeProvider>

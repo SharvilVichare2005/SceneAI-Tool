@@ -1,9 +1,9 @@
 "use client";
+import { VideoTracker } from "@/components/VideoTracker";
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Video, Upload, Film, ArrowRight } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
 import { fileToDataUrl } from "@/services/imageUtils";
 import { setSelectedImage } from "@/services/imageStore";
 import type { LoadedImage } from "@/services/imageUtils";
@@ -19,6 +19,9 @@ export default function VideoPage() {
 
   const onFile = (file: File) => {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
+    setFrame(null);
+    setCurrentTime(0);
+    setDuration(0);
     setVideoUrl(URL.createObjectURL(file));
   };
 
@@ -35,19 +38,26 @@ export default function VideoPage() {
 
   const useFrame = async () => {
     if (!frame) return;
-    const img: LoadedImage = await fileToDataUrl(await (await fetch(frame)).blob());
+    const img: LoadedImage = await fileToDataUrl(
+      await (await fetch(frame)).blob(),
+    );
     setSelectedImage(img);
     router.push("/analysis");
   };
 
   return (
     <div className="min-h-screen">
-      <Navbar />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
         <h1 className="text-2xl font-bold">Video Frame Analysis</h1>
 
         {!videoUrl ? (
           <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = e.dataTransfer.files[0];
+              if (file?.type.startsWith("video/")) onFile(file);
+            }}
             onClick={() => fileRef.current?.click()}
             className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 p-12 text-center transition hover:border-brand dark:border-slate-700"
           >
@@ -55,7 +65,9 @@ export default function VideoPage() {
               <Video size={22} />
             </div>
             <p className="font-semibold">Drop a video or click to browse</p>
-            <p className="text-sm text-slate-500">MP4 / WebM — scrub to a frame and capture</p>
+            <p className="text-sm text-slate-500">
+              MP4 / WebM — scrub to a frame and capture
+            </p>
             <input
               ref={fileRef}
               type="file"
@@ -67,6 +79,7 @@ export default function VideoPage() {
         ) : (
           <>
             <video
+              preload="auto"
               ref={videoRef}
               src={videoUrl}
               controls
@@ -96,6 +109,7 @@ export default function VideoPage() {
               </button>
             </div>
 
+            <VideoTracker key={videoUrl} video={videoRef} />
             {frame && (
               <div className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
                 <p className="text-sm font-medium">Captured frame:</p>

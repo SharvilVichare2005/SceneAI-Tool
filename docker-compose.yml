@@ -6,7 +6,9 @@ services:
       POSTGRES_USER: labelling
       POSTGRES_PASSWORD: labelling
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD","pg_isready","-U","labelling"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./server/workspace_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
@@ -14,9 +16,16 @@ services:
     build: ./server
     environment:
       DATABASE_URL: postgresql://labelling:labelling@postgres:5432/labelling
-      YOLO_MODEL: yolo11n
+      YOLO_MODEL: yolo26n
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       - postgres
 volumes:

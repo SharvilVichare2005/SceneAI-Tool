@@ -19,6 +19,7 @@ export async function fileToDataUrl(
   file: File | Blob,
   maxDim = 1280
 ): Promise<LoadedImage> {
+  if(file.size>10485760||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Use JPEG, PNG or WebP up to 10 MB")
   const bitmapUrl = URL.createObjectURL(file);
   try {
     const img = await loadImage(bitmapUrl);

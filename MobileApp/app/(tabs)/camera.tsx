@@ -3,6 +3,7 @@
  * Full featured image capture and gallery with smooth animations
  */
 
+import {Navbar} from '@/components/Navbar';
 import React, { useState, useRef, useCallback } from 'react';
 import {
     StyleSheet,
@@ -198,7 +199,8 @@ export default function CameraScreen() {
     // Preview View
     if (viewMode === 'preview' && selectedImages.length > 0) {
         return (
-            <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
+            <ThemedView style={styles.container}>
+            <Navbar/>
                 {/* Preview Header */}
                 <Animated.View entering={FadeInDown.duration(400)} style={styles.previewHeader}>
                     <TouchableOpacity
@@ -292,7 +294,8 @@ export default function CameraScreen() {
 
     // Menu View (Default)
     return (
-        <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
+        <ThemedView style={styles.container}>
+            <Navbar/>
             {/* Header */}
             <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.header}>
                 <View>

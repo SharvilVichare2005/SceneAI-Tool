@@ -1,0 +1,9 @@
+.venv
+.env*
+*.log
+runs
+mlruns
+mlflow.db*
+*.pt
+*.onnx
+__pycache__

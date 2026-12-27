@@ -52,3 +52,17 @@ Thumbs.db
 # Expo / Mobile
 .expo/
 */.expo/
+
+*.tsbuildinfo
+test-results/
+playwright-report/
+.pytest_cache/
+server/runs/
+
+server/mlflow.db*
+server/mlruns/
+server/mlartifacts/
+
+.scene-team/
+
+.scene-auth/

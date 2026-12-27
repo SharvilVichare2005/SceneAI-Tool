@@ -1,6 +1,6 @@
 /**
  * SceneAI Enterprise Security & Privacy Suite
- * 
+ *
  * Provides cryptographic data masking, sanitization, zero-data-retention (ZDR)
  * controls, and tamper-evident audit logging for the web workspace.
  */
@@ -36,9 +36,12 @@ export function maskApiKey(key: string, showPartial: boolean = false): string {
 
 /**
  * Anonymizes/masks user emails in public or shared directories to prevent PII harvesting.
- * E.g., "sharvilvichare2704@gmail.com" -> "s••••••••4@gmail.com"
+ * E.g., "example@example.com" -> "s••••••••4@gmail.com"
  */
-export function maskEmail(email: string, isPrivileged: boolean = false): string {
+export function maskEmail(
+  email: string,
+  isPrivileged: boolean = false,
+): string {
   if (!email || !email.includes("@")) return "anonymous@secure.local";
   if (isPrivileged) return email;
 
@@ -56,7 +59,10 @@ export function maskEmail(email: string, isPrivileged: boolean = false): string 
  * Masks database connection strings and project backend URLs.
  * E.g., "https://tfhyeamkietfqmbylyqt.supabase.co" -> "https://tfhy••••••••.supabase.co [Protected]"
  */
-export function maskDatabaseUrl(url: string, isPrivileged: boolean = false): string {
+export function maskDatabaseUrl(
+  url: string,
+  isPrivileged: boolean = false,
+): string {
   if (!url) return "Censored";
   if (isPrivileged) return url;
   try {
@@ -78,10 +84,16 @@ export function maskDatabaseUrl(url: string, isPrivileged: boolean = false): str
 export function sanitizeErrorMessage(error: unknown): string {
   if (!error) return "An unexpected error occurred. Please try again.";
 
-  let rawMessage = typeof error === "string" ? error : (error as any)?.message || String(error);
+  let rawMessage =
+    typeof error === "string"
+      ? error
+      : (error as any)?.message || String(error);
 
   // Remove filesystem paths (Windows and POSIX)
-  rawMessage = rawMessage.replace(/[A-Za-z]:\\[^"'\n\r<>|*?]+/g, "[internal_path]");
+  rawMessage = rawMessage.replace(
+    /[A-Za-z]:\\[^"'\n\r<>|*?]+/g,
+    "[internal_path]",
+  );
   rawMessage = rawMessage.replace(/\/[\w.-]+(\/[\w.-]+)+/g, "[internal_path]");
 
   // Remove raw SQL or DB traces
@@ -95,7 +107,10 @@ export function sanitizeErrorMessage(error: unknown): string {
   }
 
   // Remove Python traceback markers
-  if (rawMessage.includes("Traceback (most recent call last)") || rawMessage.includes("File \"")) {
+  if (
+    rawMessage.includes("Traceback (most recent call last)") ||
+    rawMessage.includes('File "')
+  ) {
     return "Internal engine processing notice. Service sanitized for security.";
   }
 
@@ -140,50 +155,5 @@ export function generateAuditHash(content: string): string {
  * Default sample audit records demonstrating active security monitoring.
  */
 export function getInitialAuditLogs(): AuditLogEntry[] {
-  return [
-    {
-      id: "sec-aud-1092",
-      timestamp: "Just now",
-      action: "SEC_PROXY_INFERENCE_REQUEST",
-      actor: "Current User",
-      actorRole: "user",
-      ipAddress: "127.0.0.1 (Local Verified)",
-      status: "success",
-      signatureHash: "sha256:sec_98f4a217c0",
-      details: "YOLO11 Object detection dispatched via BFF proxy with EXIF redaction.",
-    },
-    {
-      id: "sec-aud-1091",
-      timestamp: "14 mins ago",
-      action: "AUTH_SESSION_VALIDATED",
-      actor: "Administrator (Sharvil)",
-      actorRole: "admin",
-      ipAddress: "192.168.1.xxx (Masked)",
-      status: "success",
-      signatureHash: "sha256:sec_38e129da41",
-      details: "RBAC token signed with HMAC-SHA256 and verified against Supabase RLS.",
-    },
-    {
-      id: "sec-aud-1090",
-      timestamp: "42 mins ago",
-      action: "CONFIG_ACCESS_CHALLENGE",
-      actor: "Security Engine",
-      actorRole: "system",
-      ipAddress: "10.0.0.1 (Internal Gateway)",
-      status: "success",
-      signatureHash: "sha256:sec_71b994ee88",
-      details: "Protected credentials masked from unauthorized browser network tabs.",
-    },
-    {
-      id: "sec-aud-1089",
-      timestamp: "2 hours ago",
-      action: "ZERO_RETENTION_CLEANUP",
-      actor: "Memory Garbage Collector",
-      actorRole: "system",
-      ipAddress: "127.0.0.1 (Local Host)",
-      status: "success",
-      signatureHash: "sha256:sec_f58203cb11",
-      details: "Temporary inference image buffers purged from memory.",
-    },
-  ];
+  return [];
 }

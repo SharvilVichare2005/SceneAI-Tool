@@ -1,10 +1,15 @@
+import {hosted} from "@/services/backend"
 /**
  * Photo Screen
  * Camera and Gallery options for photo capture/selection
  */
 
 import React, { useState, useRef } from 'react';
-import { StyleSheet, View, TouchableOpacity, Dimensions, Image } from 'react-native';
+import {useApiKey} from "@/context/ApiKeyContext"
+import {detect,type Region} from "@/services/moondreamApi"
+import {useIsFocused} from "expo-router"
+import * as Cache from "expo-file-system/legacy"
+import { StyleSheet, Alert, AppState,Text,View, TouchableOpacity, Dimensions, Image } from 'react-native';
 import { router } from 'expo-router';
 import { CameraView, CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -48,6 +53,38 @@ export default function PhotoScreen() {
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const cameraRef = useRef<CameraView>(null);
 
+    const {activeKey:personalKey}=useApiKey();
+    const activeKey=hosted?"scene":personalKey;
+    const focused=useIsFocused()
+    const [live,start]=useState(false)
+    const [regions,display]=useState<Region[]>([])
+    React.useEffect(()=>{
+      if(!live||viewMode!=="camera"||!focused)return
+      let stopped=false
+      let timer:ReturnType<typeof setTimeout>
+      const listener=AppState.addEventListener("change",state=>{if(state!=="active")start(false)})
+      async function tick(){
+        if(stopped||!activeKey||AppState.currentState!=="active")return
+        try{
+          const frame=await cameraRef.current?.takePictureAsync({quality:0.35,shutterSound:false})
+          if(frame){
+            try{
+              if(stopped)return
+              const result=await detect(frame.uri,"person",activeKey)
+              if(!stopped)display(result.objects)
+            }finally{if(frame.uri.startsWith(Cache.cacheDirectory||"file://unavailable/"))await Cache.deleteAsync(frame.uri,{idempotent:true})}
+          }
+          if(!stopped)timer=setTimeout(tick,3000)
+        }catch{if(!stopped){start(false);Alert.alert("Detection unavailable","Check the Moondream key and connection.")}}
+      }
+      timer=setTimeout(tick,500)
+      return ()=>{listener.remove();stopped=true;clearTimeout(timer)}
+    },[live,activeKey,focused,viewMode,facing])
+    function toggleLive(){
+      if(live){start(false);return}
+      if(!activeKey)return Alert.alert("Add a Moondream key in settings first")
+      Alert.alert("Detect people",hosted?"Send frames to SceneAI every three seconds until stopped?":"Send camera frames to Moondream approximately every three seconds until stopped? This uses your API quota.",[{text:"Cancel"},{text:"Start",onPress:()=>{display([]);start(true)}}])
+    }
     // Animation values
     const cameraScale = useSharedValue(1);
     const galleryScale = useSharedValue(1);
@@ -100,6 +137,7 @@ export default function PhotoScreen() {
     };
 
     const handleBack = () => {
+        start(false)
         setViewMode('selection');
         setSelectedImage(null);
     };
@@ -116,7 +154,8 @@ export default function PhotoScreen() {
     if (viewMode === 'camera') {
         return (
             <Animated.View entering={SlideInRight.duration(400)} style={styles.fullScreen}>
-                <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
+                <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing}/>
+                {live&&regions.map((b,i)=><View key={i} pointerEvents="none" style={{position:"absolute",borderColor:"#75ffad",borderWidth:2,left:(100*b.x_min+"%") as `${number}%`,top:(100*b.y_min+"%") as `${number}%`,width:(100*(b.x_max-b.x_min)+"%") as `${number}%`,height:(100*(b.y_max-b.y_min)+"%") as `${number}%`}}/>)}
                     {/* Camera Controls Overlay */}
                     <View style={styles.cameraOverlay}>
                         {/* Top Bar */}
@@ -129,23 +168,24 @@ export default function PhotoScreen() {
                             </TouchableOpacity>
                             <TouchableOpacity
                                 style={[styles.cameraButton, { backgroundColor: 'rgba(0,0,0,0.5)' }]}
-                                onPress={handleFlipCamera}
+                                onPress={handleFlipCamera} disabled={live}
                             >
                                 <CustomIcon name="camera-rotate" size={24} color="#FFFFFF" />
                             </TouchableOpacity>
                         </Animated.View>
 
+                        <TouchableOpacity style={{alignSelf:"center",backgroundColor:"#382387",padding:14,borderRadius:18}} onPress={toggleLive}><Text style={{color:"white"}}>{live?"Stop detection":"Detect people"}</Text></TouchableOpacity>
                         {/* Bottom Bar */}
                         <Animated.View entering={FadeInUp.delay(300).duration(400)} style={styles.cameraBottomBar}>
                             <TouchableOpacity
                                 style={styles.captureButton}
-                                onPress={handleTakePhoto}
+                                onPress={handleTakePhoto} disabled={live}
                             >
                                 <View style={styles.captureButtonInner} />
                             </TouchableOpacity>
                         </Animated.View>
                     </View>
-                </CameraView>
+
             </Animated.View>
         );
     }

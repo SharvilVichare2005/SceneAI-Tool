@@ -11,7 +11,6 @@ import {
   ZoomOut,
   Maximize,
 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
 import { getCutout, clearCutout } from "@/services/imageStore";
 import Link from "next/link";
 
@@ -68,11 +67,11 @@ export default function EditorPage() {
   if (!cutout) {
     return (
       <div className="min-h-screen">
-        <Navbar />
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-24 text-center">
           <h2 className="text-xl font-bold">No cutout to edit</h2>
           <p className="text-slate-500">
-            Run segmentation on an image first, then tap “Create Sticker & Edit”.
+            Run segmentation on an image first, then tap “Create Sticker &
+            Edit”.
           </p>
           <Link
             href="/"
@@ -94,7 +93,6 @@ export default function EditorPage() {
 
   return (
     <div className="min-h-screen">
-      <Navbar />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold">Sticker Editor</h1>
@@ -117,7 +115,8 @@ export default function EditorPage() {
                 ? "linear-gradient(45deg,#cbd5e1 25%,transparent 25%,transparent 75%,#cbd5e1 75%),linear-gradient(45deg,#cbd5e1 25%,transparent 25%,transparent 75%,#cbd5e1 75%)"
                 : undefined,
             backgroundSize: bg === "transparent" ? "24px 24px" : undefined,
-            backgroundPosition: bg === "transparent" ? "0 0,12px 12px" : undefined,
+            backgroundPosition:
+              bg === "transparent" ? "0 0,12px 12px" : undefined,
             cursor: zoom > 1 ? "grab" : "default",
           }}
           onPointerDown={(e) => {
@@ -198,7 +197,9 @@ export default function EditorPage() {
                 key={b}
                 onClick={() => setBg(b)}
                 className={`h-9 w-9 rounded-lg border-2 transition ${
-                  bg === b ? "border-brand" : "border-slate-200 dark:border-slate-700"
+                  bg === b
+                    ? "border-brand"
+                    : "border-slate-200 dark:border-slate-700"
                 }`}
                 style={{
                   backgroundColor: b === "transparent" ? "#e2e8f0" : b,

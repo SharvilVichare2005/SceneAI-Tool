@@ -5,11 +5,16 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
+import * as NativeSecure from 'expo-secure-store';
+import {Platform} from 'react-native';
+const Secure=Platform.OS==="web"?{
+getItemAsync:async(k:string)=>sessionStorage.getItem(k),
+setItemAsync:async(k:string,v:string)=>sessionStorage.setItem(k,v)
+}:NativeSecure;
 
 // Storage keys
 const STORAGE_KEYS = {
-    API_KEYS: '@moondream_api_keys',
+    API_KEYS: 'moondream_api_keys',
     ACTIVE_KEY_ID: '@moondream_active_key_id',
 };
 
@@ -52,12 +57,14 @@ export function ApiKeyProvider({ children }: { children: React.ReactNode }) {
     const loadFromStorage = async () => {
         try {
             const [keysJson, activeId] = await Promise.all([
-                AsyncStorage.getItem(STORAGE_KEYS.API_KEYS),
+                Secure.getItemAsync(STORAGE_KEYS.API_KEYS).then(async stored=>stored||AsyncStorage.getItem("@moondream_api_keys")),
                 AsyncStorage.getItem(STORAGE_KEYS.ACTIVE_KEY_ID),
             ]);
 
             if (keysJson) {
-                setApiKeys(JSON.parse(keysJson));
+                const keys=JSON.parse(keysJson);
+                setApiKeys(keys);
+                if(!(await Secure.getItemAsync(STORAGE_KEYS.API_KEYS)))await saveKeysToStorage(keys);
             }
             if (activeId) {
                 setActiveKeyId(activeId);
@@ -71,7 +78,8 @@ export function ApiKeyProvider({ children }: { children: React.ReactNode }) {
 
     const saveKeysToStorage = async (keys: ApiKeyEntry[]) => {
         try {
-            await AsyncStorage.setItem(STORAGE_KEYS.API_KEYS, JSON.stringify(keys));
+            await Secure.setItemAsync(STORAGE_KEYS.API_KEYS, JSON.stringify(keys));
+            await AsyncStorage.removeItem("@moondream_api_keys");
         } catch (error) {
             console.error('Failed to save API keys:', error);
         }
@@ -135,11 +143,7 @@ export function ApiKeyProvider({ children }: { children: React.ReactNode }) {
             if (activeEntry?.key) return activeEntry.key;
         }
         
-        // Fallback to Env variables
-        return Constants.expoConfig?.extra?.moondreamApiKey || 
-               process.env.EXPO_PUBLIC_MOONDREAM_API_KEY || 
-               process.env.MOONDREAM_API_KEY || 
-               null;
+        return null;
     }, [apiKeys, activeKeyId]);
 
     const activeKey = getActiveApiKey();

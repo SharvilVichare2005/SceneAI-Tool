@@ -24,8 +24,13 @@ def decode_image(image_url: str):
         b64 = image_url.split(",", 1)[1]
     else:
         b64 = image_url
-    raw = base64.b64decode(b64)
-    pil = Image.open(io.BytesIO(raw)).convert("RGB")
+    if len(b64) > 14_000_000:
+        raise ValueError("Image too large")
+    raw = base64.b64decode(b64, validate=True)
+    pil = Image.open(io.BytesIO(raw), formats=["JPEG","PNG","WEBP"])
+    if pil.width * pil.height > 20_000_000:
+        raise ValueError("Too many pixels")
+    pil = pil.convert("RGB")
     np_rgb = np.array(pil)
     np_bgr = np_rgb[:, :, ::-1].copy()
     return pil, np_bgr

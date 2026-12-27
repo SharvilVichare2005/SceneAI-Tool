@@ -6,6 +6,7 @@
  * end-user browser sessions.
  */
 
+import type { components } from "@/types/openapi";
 import type {
   CaptionResponse,
   CaptionLength,
@@ -63,7 +64,7 @@ function resolveUrl(baseUrl: string, endpoint: string): string {
 async function apiRequest<T>(
   baseUrl: string,
   endpoint: string,
-  body: Record<string, unknown>
+  body: components["schemas"]["CaptionReq"] | components["schemas"]["QueryReq"] | components["schemas"]["ObjectReq"]
 ): Promise<T> {
   const url = resolveUrl(baseUrl, endpoint);
   let resp: Response;

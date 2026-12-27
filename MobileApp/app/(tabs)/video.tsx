@@ -8,7 +8,7 @@ import { StyleSheet, View, TouchableOpacity, Dimensions } from 'react-native';
 import { router } from 'expo-router';
 import { CameraView, CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { Video, ResizeMode } from 'expo-av';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import Animated, {
     FadeIn,
@@ -49,7 +49,7 @@ export default function VideoScreen() {
     const [facing, setFacing] = useState<CameraType>('back');
     const [isRecording, setIsRecording] = useState(false);
     const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
-    const [currentPosition, setCurrentPosition] = useState(0);
+    const player=useVideoPlayer(selectedVideo,p=>{p.loop=true});
     const cameraRef = useRef<CameraView>(null);
 
     // Animation values
@@ -137,7 +137,7 @@ export default function VideoScreen() {
         if (selectedVideo) {
             try {
                 const { uri } = await VideoThumbnails.getThumbnailAsync(selectedVideo, {
-                    time: currentPosition,
+                    time: Math.round(player.currentTime*1000),
                 });
                 router.push({ pathname: '/(tabs)/analysis', params: { imageUri: uri } });
             } catch (e) {
@@ -216,18 +216,7 @@ export default function VideoScreen() {
                 <ThemedView style={styles.previewContainer}>
                     <Navbar />
                     <View style={styles.previewContent}>
-                        <Video
-                            source={{ uri: selectedVideo }}
-                            style={styles.previewVideo}
-                            useNativeControls
-                            resizeMode={ResizeMode.CONTAIN}
-                            isLooping
-                            onPlaybackStatusUpdate={(status) => {
-                                if (status.isLoaded) {
-                                    setCurrentPosition(status.positionMillis);
-                                }
-                            }}
-                        />
+                        <VideoView player={player} style={styles.previewVideo} nativeControls contentFit="contain" />
                         <Animated.View entering={FadeInUp.delay(300).duration(400)} style={styles.previewActions}>
                             <TouchableOpacity
                                 style={[styles.previewButton, { backgroundColor: colors.error }]}

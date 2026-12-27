@@ -1,0 +1,25 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build
+        working-directory: web
+      - run: npx playwright install --with-deps chromium && npx playwright test
+        working-directory: web
+      - run: npm ci && npx tsc --noEmit
+        working-directory: MobileApp
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: pip install fastapi httpx "PyJWT[crypto]" pytest numpy pillow opencv-python-headless && python -m pytest
+        working-directory: server

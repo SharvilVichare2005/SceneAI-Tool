@@ -1,4 +1,7 @@
 "use client";
+import { ImageUploader } from "@/components/ImageUploader";
+import { setSelectedImage } from "@/services/imageStore";
+import { localMode } from "@/lib/local";
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -22,7 +25,6 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
 import { ModeSelector } from "@/components/ModeSelector";
 import { ClassPicker } from "@/components/ClassPicker";
 import { BoundingBoxOverlay } from "@/components/BoundingBoxOverlay";
@@ -39,7 +41,11 @@ import {
   getRenderedImageLayout,
   createCutoutWithBbox,
 } from "@/services/imageUtils";
-import { getSelectedImage, setCutout, clearSelectedImage } from "@/services/imageStore";
+import {
+  getSelectedImage,
+  setCutout,
+  clearSelectedImage,
+} from "@/services/imageStore";
 import { useServer } from "@/context/ServerContext";
 import Link from "next/link";
 
@@ -63,77 +69,33 @@ interface ModelOption {
   badge: string;
 }
 
-const MODEL_PRESETS: Record<ModelTier, ModelOption[]> = {
-  fast: [
-    {
-      id: "yolo11n",
-      name: "YOLO11 Nano",
-      tier: "fast",
-      latency: "~15ms",
-      accuracy: "89.2% mAP",
-      description: "Ultra-fast inference optimized for rapid labeling & CPU efficiency.",
-      badge: "⚡ Fast",
-    },
-    {
-      id: "yolov8n",
-      name: "YOLOv8 Nano",
-      tier: "fast",
-      latency: "~20ms",
-      accuracy: "87.5% mAP",
-      description: "Lightweight CPU model for quick real-time checks.",
-      badge: "⚡ Fast",
-    },
-  ],
-  balanced: [
-    {
-      id: "yolo11s",
-      name: "YOLO11 Small",
-      tier: "balanced",
-      latency: "~45ms",
-      accuracy: "92.4% mAP",
-      description: "Default balanced model for everyday datasets.",
-      badge: "🎯 Balanced",
-    },
-    {
-      id: "yolov8s",
-      name: "YOLOv8 Small",
-      tier: "balanced",
-      latency: "~50ms",
-      accuracy: "91.1% mAP",
-      description: "Standard model with solid speed/accuracy ratio.",
-      badge: "🎯 Balanced",
-    },
-  ],
-  high: [
-    {
-      id: "yolo11x",
-      name: "YOLO11 Extra Large (Vision Pro)",
-      tier: "high",
-      latency: "~140ms",
-      accuracy: "96.8% mAP",
-      description: "Highest precision model + Deep VQA & entity recognition.",
-      badge: "🧠 High Precision",
-    },
-    {
-      id: "yolov8x",
-      name: "YOLOv8 Extra Large",
-      tier: "high",
-      latency: "~160ms",
-      accuracy: "95.5% mAP",
-      description: "Ultra accuracy for dense objects and small details.",
-      badge: "🧠 High Precision",
-    },
-  ],
+function presets(tier: ModelTier, sizes: string[]): ModelOption[] {
+  return ["yolo26", "yolo11", "yolov8"].flatMap((f) =>
+    sizes.map((size) => ({
+      id: f + size,
+      name: f + size,
+      tier,
+      accuracy: "COCO",
+      latency: tier,
+      description: "Detection and segmentation",
+      badge: tier,
+    })),
+  );
+}
+const MODEL_PRESETS = {
+  fast: presets("fast", ["n"]),
+  balanced: presets("balanced", ["s", "m"]),
+  high: presets("high", ["l", "x"]),
 };
-
 export default function AnalysisPage() {
   const router = useRouter();
   const { baseUrl, status } = useServer();
 
   const [image, setImage] = useState<ReturnType<typeof getSelectedImage>>(null);
-  const [selectedMode, setSelectedMode] = useState<AnalysisMode>("query");
-  const [selectedTier, setSelectedTier] = useState<ModelTier>("high");
-  const [selectedModelId, setSelectedModelId] = useState<string>("yolo11x");
+  const [selectedMode, setSelectedMode] = useState<AnalysisMode>("detect");
+  const [vision, setVision] = useState("");
+  const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
+  const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ResultType>({});
@@ -143,7 +105,9 @@ export default function AnalysisPage() {
   const [captionLength, setCaptionLength] = useState<CaptionLength>("normal");
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [highlightedBoxIndex, setHighlightedBoxIndex] = useState<number | null>(null);
+  const [highlightedBoxIndex, setHighlightedBoxIndex] = useState<number | null>(
+    null,
+  );
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
@@ -170,7 +134,7 @@ export default function AnalysisPage() {
   useEffect(() => {
     setResult({});
     setError(null);
-    setDetectAll(false);
+    setDetectAll(selectedMode === "detect");
   }, [selectedMode]);
 
   // When tier changes, update default selected model
@@ -185,7 +149,7 @@ export default function AnalysisPage() {
   const imageLayout = getRenderedImageLayout(
     containerWidth,
     containerHeight,
-    aspect
+    aspect,
   );
 
   const handleAnalyze = useCallback(async () => {
@@ -202,8 +166,10 @@ export default function AnalysisPage() {
             image.dataUrl,
             captionLength,
             baseUrl,
-            selectedModelId,
-            selectedTier
+            ["caption", "query"].includes(selectedMode) && vision
+              ? vision
+              : selectedModelId,
+            selectedTier,
           );
           setResult({ caption: r.caption });
           break;
@@ -217,8 +183,10 @@ export default function AnalysisPage() {
             image.dataUrl,
             inputText.trim(),
             baseUrl,
-            selectedModelId,
-            selectedTier
+            ["caption", "query"].includes(selectedMode) && vision
+              ? vision
+              : selectedModelId,
+            selectedTier,
           );
           setResult({ answer: r.answer });
           break;
@@ -232,8 +200,10 @@ export default function AnalysisPage() {
             image.dataUrl,
             detectAll ? "" : selectedClass,
             baseUrl,
-            selectedModelId,
-            selectedTier
+            ["caption", "query"].includes(selectedMode) && vision
+              ? vision
+              : selectedModelId,
+            selectedTier,
           );
           setResult({ objects: r.objects });
           break;
@@ -247,8 +217,10 @@ export default function AnalysisPage() {
             image.dataUrl,
             selectedClass,
             baseUrl,
-            selectedModelId,
-            selectedTier
+            ["caption", "query"].includes(selectedMode) && vision
+              ? vision
+              : selectedModelId,
+            selectedTier,
           );
           setResult({ points: r.points });
           break;
@@ -262,8 +234,10 @@ export default function AnalysisPage() {
             image.dataUrl,
             selectedClass,
             baseUrl,
-            selectedModelId,
-            selectedTier
+            ["caption", "query"].includes(selectedMode) && vision
+              ? vision
+              : selectedModelId,
+            selectedTier,
           );
           setResult({ segment: { path: r.path, bbox: r.bbox } });
           break;
@@ -282,6 +256,7 @@ export default function AnalysisPage() {
     detectAll,
     captionLength,
     baseUrl,
+    vision,
     selectedModelId,
     selectedTier,
   ]);
@@ -293,7 +268,7 @@ export default function AnalysisPage() {
       const cutout = await createCutoutWithBbox(
         image.dataUrl,
         result.segment.path,
-        result.segment.bbox
+        result.segment.bbox,
       );
       setCutout(cutout, image.dataUrl);
       router.push("/editor");
@@ -361,14 +336,18 @@ export default function AnalysisPage() {
       selectedMode === "detect"
         ? "Object or Search Prompt to Detect (Type anything)"
         : selectedMode === "point"
-        ? "Object or Search Prompt to Locate Points"
-        : "Object or Search Prompt to Segment";
+          ? "Object or Search Prompt to Locate Points"
+          : "Object or Search Prompt to Segment";
 
     return (
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-slate-700 dark:text-slate-200">{label}</p>
-          <span className="text-[11px] text-slate-400">Type to search or pick quick filter</span>
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+            {label}
+          </p>
+          <span className="text-[11px] text-slate-400">
+            Type to search or pick quick filter
+          </span>
         </div>
 
         {selectedMode === "detect" && (
@@ -385,7 +364,9 @@ export default function AnalysisPage() {
                   : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               }`}
             >
-              {detectAll && !selectedClass ? "✓ Detecting All Objects" : "Detect All Objects"}
+              {detectAll && !selectedClass
+                ? "✓ Detecting All Objects"
+                : "Detect All Objects"}
             </button>
             {detectAll && !selectedClass && (
               <button
@@ -410,8 +391,8 @@ export default function AnalysisPage() {
             selectedMode === "detect"
               ? "Type object name to search (e.g. player, car, dog, bottle, chair)..."
               : selectedMode === "segment"
-              ? "Type object name to segment (e.g. player, person, ball, car)..."
-              : "Type object name to locate points..."
+                ? "Type object name to segment (e.g. player, person, ball, car)..."
+                : "Type object name to locate points..."
           }
         />
       </div>
@@ -459,20 +440,59 @@ export default function AnalysisPage() {
           />
           {result.objects.length > 0 && (
             <div className="flex flex-wrap gap-2">
+              <section className="w-full space-y-2 text-sm">
+                <h3 className="font-bold">Class distribution</h3>
+                {Array.from(
+                  new Set(result.objects.map((b) => b.label || "Object")),
+                ).map((label) => {
+                  const count = result.objects!.filter(
+                    (b) => (b.label || "Object") === label,
+                  ).length;
+                  return (
+                    <div className="flex gap-3 items-center" key={label}>
+                      {label}
+                      <progress value={count} max={result.objects!.length} />
+                      {count}
+                    </div>
+                  );
+                })}
+                <h3 className="font-bold">Confidence</h3>
+                {[0, 0.2, 0.4, 0.6, 0.8].map((low, j) => {
+                  const count = result.objects!.filter(
+                    (b) =>
+                      b.confidence !== undefined &&
+                      b.confidence >= low &&
+                      (j === 4 || b.confidence < (j + 1) / 5),
+                  ).length;
+                  return (
+                    <div key={j} className="flex gap-3 items-center">
+                      {j * 20}–{j * 20 + 20}%
+                      <progress max={result.objects!.length} value={count} />
+                      {count}
+                    </div>
+                  );
+                })}
+              </section>
               {result.objects.map((obj, i) => (
                 <button
                   key={i}
                   type="button"
                   onMouseEnter={() => setHighlightedBoxIndex(i)}
                   onMouseLeave={() => setHighlightedBoxIndex(null)}
-                  onClick={() => setHighlightedBoxIndex((prev) => (prev === i ? null : i))}
+                  onClick={() =>
+                    setHighlightedBoxIndex((prev) => (prev === i ? null : i))
+                  }
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition shadow-sm ${
                     highlightedBoxIndex === i
                       ? "border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/50 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-200"
                       : "border-slate-200 bg-white text-slate-700 hover:border-violet-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
                   }`}
                 >
-                  <span className="capitalize">{selectedClass && selectedClass !== "all" ? selectedClass : obj.label}</span>
+                  <span className="capitalize">
+                    {selectedClass && selectedClass !== "all"
+                      ? selectedClass
+                      : obj.label}
+                  </span>
                   <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-700 dark:bg-violet-950 dark:text-violet-300">
                     {Math.round((obj.confidence ?? 1) * 100)}%
                   </span>
@@ -507,7 +527,8 @@ export default function AnalysisPage() {
           >
             {isProcessingCutout ? (
               <>
-                <Loader2 size={16} className="animate-spin" /> Processing cutout…
+                <Loader2 size={16} className="animate-spin" /> Processing
+                cutout…
               </>
             ) : (
               <>
@@ -558,46 +579,58 @@ export default function AnalysisPage() {
   if (!image) {
     return (
       <div className="min-h-screen bg-[#f7f8fc] dark:bg-slate-950">
-        <Navbar />
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-24 text-center">
           <div className="grid h-16 w-16 place-items-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-950/50">
             <Sparkles size={28} />
           </div>
           <h2 className="text-xl font-bold">No image selected for analysis</h2>
           <p className="text-xs text-slate-500">
-            Upload an image from the overview or camera to start annotating.
+            Upload an image, capture a photo or open a saved dataset.
           </p>
+          <ImageUploader
+            onSelected={(img) => {
+              setSelectedImage(img);
+              setImage(img);
+            }}
+          />
           <Link
-            href="/"
+            href="/datasets"
             className="rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-violet-500"
           >
-            Go to Overview
+            Open datasets
           </Link>
         </div>
       </div>
     );
   }
 
-  const activeModelInfo = MODEL_PRESETS[selectedTier].find((m) => m.id === selectedModelId) || MODEL_PRESETS[selectedTier][0];
+  const activeModelInfo =
+    MODEL_PRESETS[selectedTier].find((m) => m.id === selectedModelId) ||
+    MODEL_PRESETS[selectedTier][0];
 
   return (
     <div className="min-h-screen bg-[#f7f8fc] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <Navbar />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">AI Vision &amp; Annotation Studio</h1>
+            <h1 className="text-2xl font-bold tracking-tight">
+              AI Vision &amp; Annotation Studio
+            </h1>
             <p className="text-xs text-slate-500">
               Interactive detection, segmentation &amp; VQA reasoning
             </p>
           </div>
-          <Link
-            href="/"
+          <button
+            onClick={() => {
+              clearSelectedImage();
+              setImage(null);
+              setResult({});
+            }}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-violet-600"
           >
             <ArrowLeft size={15} /> Upload new image
-          </Link>
+          </button>
         </div>
 
         {/* Image Canvas Container */}
@@ -677,7 +710,28 @@ export default function AnalysisPage() {
           {/* Model Sub-Option Selector */}
           <div className="mt-3.5 flex flex-col justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:flex-row sm:items-center">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold text-slate-400">Active Engine:</span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                Active Engine:
+              </span>
+              {(selectedMode === "caption" || selectedMode === "query") && (
+                <select
+                  className="p-2 bg-transparent"
+                  aria-label="Vision model"
+                  value={vision}
+                  onChange={(e) => setVision(e.target.value)}
+                >
+                  <option value="">BLIP</option>
+                  <option value="smolvlm">SmolVLM</option>
+                  {!localMode &&
+                    ["gemini", "openrouter", "groq", "huggingface"].map((p) => (
+                      <option key={p} value={"cloud:" + p}>
+                        Cloud · {p}
+                      </option>
+                    ))}
+                  <option value="qwen">Qwen3 VL</option>
+                  <option value="florence">Florence 2 · caption / OCR</option>
+                </select>
+              )}
               {MODEL_PRESETS[selectedTier].map((m) => (
                 <button
                   key={m.id}
@@ -715,7 +769,8 @@ export default function AnalysisPage() {
         >
           {isLoading ? (
             <>
-              <Loader2 size={18} className="animate-spin" /> Processing with {activeModelInfo.name}…
+              <Loader2 size={18} className="animate-spin" /> Processing with{" "}
+              {activeModelInfo.name}…
             </>
           ) : (
             <>
@@ -758,7 +813,11 @@ function ResultCard({
             onClick={onCopy}
             className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            {copied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+            {copied ? (
+              <Check size={12} className="text-emerald-500" />
+            ) : (
+              <Copy size={12} />
+            )}
             <span>{copied ? "Copied" : "Copy"}</span>
           </button>
         )}

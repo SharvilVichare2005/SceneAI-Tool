@@ -3,7 +3,7 @@ import 'dotenv/config';
 export default {
     expo: {
         owner: "byrkhns-organization",
-        name: "MobileApp",
+        name: "SceneAI",
         slug: "labellingapp",
         version: "1.0.0",
         orientation: "portrait",
@@ -39,7 +39,7 @@ export default {
             favicon: "./assets/images/favicon.png"
         },
         plugins: [
-            "expo-router",
+            "expo-router", "expo-font", "expo-image", "expo-status-bar", "expo-web-browser", "expo-video", "expo-secure-store",
             [
                 "expo-splash-screen",
                 {
@@ -70,7 +70,7 @@ export default {
             reactCompiler: true
         },
         extra: {
-            moondreamApiKey: process.env.MOONDREAM_API_KEY,
+
             eas: {
                 projectId: "b3c63914-c4e7-4bdb-b327-41621fd71040",
                 owner: "byrkhns-organization"

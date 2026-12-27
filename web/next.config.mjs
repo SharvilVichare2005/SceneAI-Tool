@@ -31,6 +31,8 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  ...(process.env.SCENE_STANDALONE === "1" ? { output: "standalone" } : {}),
+  devIndicators: false,
   reactStrictMode: true,
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
   async headers() {

@@ -272,11 +272,11 @@ function scalePathToPixels(
     width: number,
     height: number
 ): SkPath {
-    const scaledPath = path.copy();
+    const scaledPath = Skia.PathBuilder.MakeFromPath(path);
     const matrix = Skia.Matrix();
     matrix.scale(width, height);
     scaledPath.transform(matrix);
-    return scaledPath;
+    return scaledPath.detach();
 }
 
 /**
@@ -293,14 +293,14 @@ function scalePathToBbox(
     width: number,
     height: number
 ): SkPath {
-    const scaledPath = path.copy();
+    const scaledPath = Skia.PathBuilder.MakeFromPath(path);
     const matrix = Skia.Matrix();
     // Scale normalized coordinates to bounding box dimensions
     matrix.scale(width, height);
     // Then translate to the bounding box position (in pixel coordinates)
     matrix.postTranslate(offsetX, offsetY);
     scaledPath.transform(matrix);
-    return scaledPath;
+    return scaledPath.detach();
 }
 
 /**

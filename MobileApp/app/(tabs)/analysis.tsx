@@ -1,3 +1,5 @@
+import {image as projectImage} from '@/services/projects'
+import {hosted} from "@/services/backend"
 /**
  * AI Analysis Screen
  * Full image analysis with all 5 Moondream AI modes
@@ -56,10 +58,19 @@ type ResultType = {
 };
 
 export default function AnalysisScreen() {
-    const { imageUri } = useLocalSearchParams<{ imageUri: string }>();
+    const { imageUri: original,assetPath } = useLocalSearchParams<{ imageUri?: string; assetPath?:string }>();
+    const [source,loadSource]=useState("")
+    const imageUri=assetPath?source:original||""
+    useEffect(()=>{
+      if(!assetPath || !/^(scene-[a-z0-9-]+[.]jpg|[a-f0-9-]{36}\/[a-z0-9-]+[.](jpg|jpeg|png|webp))$/i.test(assetPath))return
+      let live=true
+      projectImage(assetPath).then(v=>{if(live)loadSource(v)}).catch(()=>{if(live)setError("Could not load image")})
+      return ()=>{live=false}
+    },[assetPath])
     const { colorScheme } = useTheme();
     const { t } = useLanguage();
-    const { activeKey } = useApiKey();
+    const {activeKey:personalKey}=useApiKey();
+    const activeKey=hosted?"scene":personalKey;
     const colors = Colors[colorScheme];
 
     // State

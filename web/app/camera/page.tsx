@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, CameraOff, SwitchCamera, Upload } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
 import { ImageUploader } from "@/components/ImageUploader";
 import { fileToDataUrl } from "@/services/imageUtils";
 import { setSelectedImage } from "@/services/imageStore";
@@ -66,7 +65,6 @@ export default function CameraPage() {
 
   return (
     <div className="min-h-screen">
-      <Navbar />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
         <h1 className="text-2xl font-bold">Camera Capture</h1>
 
@@ -131,7 +129,10 @@ export default function CameraPage() {
           <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-500">
             <Upload size={14} /> or upload instead
           </p>
-          <ImageUploader onSelected={onUploaded} label="Drop an image or click to browse" />
+          <ImageUploader
+            onSelected={onUploaded}
+            label="Drop an image or click to browse"
+          />
         </div>
       </div>
     </div>

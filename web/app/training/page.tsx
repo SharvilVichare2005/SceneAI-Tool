@@ -1,12 +1,164 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, Cpu, Play, Plus, SlidersHorizontal, Sparkles, Timer, TrendingUp } from "lucide-react";
-import { Navbar, MobileTopbar } from "@/components/Navbar";
-
-const runs = [
-  { name: "Warehouse safety • v2.4", model: "YOLO11 medium", status: "Completed", metric: "94.8% mAP", time: "12 min ago", tone: "emerald" },
-  { name: "Retail shelf audit • v1.8", model: "YOLOv8 segmentation", status: "Running", metric: "89.3% mAP", time: "Started 18 min ago", tone: "violet" },
-  { name: "Roadside inventory • v1.1", model: "ResNet-50 classifier", status: "Completed", metric: "91.4% accuracy", time: "Yesterday", tone: "emerald" },
-];
-
-export default function TrainingPage() { return <div className="flex min-h-screen bg-[#f7f8fc] dark:bg-slate-950"><Navbar/><div className="min-w-0 flex-1"><MobileTopbar/><main className="mx-auto max-w-[1200px] px-4 py-7 sm:px-6 lg:px-8"><div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-center"><div><Link href="/" className="mb-3 inline-flex items-center gap-1 text-xs font-semibold text-slate-400 hover:text-violet-600"><ArrowLeft size={14}/> Overview</Link><h1 className="text-3xl font-semibold tracking-tight">Training center</h1><p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Configure experiments, monitor progress, and compare model quality.</p></div><button className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white"><Plus size={17}/> New training run</button></div><div className="grid gap-4 sm:grid-cols-3"><div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div className="flex items-center gap-2 text-sm font-semibold"><span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Cpu size={16}/></span> Active runs</div><p className="mt-4 text-3xl font-semibold">02</p><p className="mt-1 text-xs text-slate-400">Using 2 GPU workers</p></div><div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div className="flex items-center gap-2 text-sm font-semibold"><span className="grid h-8 w-8 place-items-center rounded-lg bg-cyan-100 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-300"><TrendingUp size={16}/></span> Best mAP</div><p className="mt-4 text-3xl font-semibold">94.8%</p><p className="mt-1 text-xs text-emerald-600">+3.2% this month</p></div><div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div className="flex items-center gap-2 text-sm font-semibold"><span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"><Timer size={16}/></span> Compute used</div><p className="mt-4 text-3xl font-semibold">18.4h</p><p className="mt-1 text-xs text-slate-400">of 40h team budget</p></div></div><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"><div className="flex items-center justify-between"><div><h2 className="font-semibold">Recent experiments</h2><p className="mt-1 text-sm text-slate-500">Your latest model runs and evaluation results.</p></div><button className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"><SlidersHorizontal size={14}/> Filters <ChevronDown size={14}/></button></div><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800"><tr><th className="pb-3">Experiment</th><th className="pb-3">Model</th><th className="pb-3">Status</th><th className="pb-3">Primary metric</th><th className="pb-3">Updated</th><th className="pb-3"/></tr></thead><tbody>{runs.map(run=><tr key={run.name} className="border-b border-slate-100 last:border-0 dark:border-slate-800"><td className="py-4 font-semibold">{run.name}</td><td className="py-4 text-slate-500">{run.model}</td><td className="py-4"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${run.tone === "emerald" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${run.tone === "emerald" ? "bg-emerald-500" : "animate-pulse bg-violet-500"}`}/>{run.status}</span></td><td className="py-4 font-semibold">{run.metric}</td><td className="py-4 text-slate-500">{run.time}</td><td className="py-4 text-right"><button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-violet-600 dark:hover:bg-slate-800">{run.status === "Running" ? <Play size={15}/> : <Sparkles size={15}/>}</button></td></tr>)}</tbody></table></div></div></main></div></div> }
+import type { Run } from "@/lib/studio";
+function pct(n?: number) {
+  return n === undefined ? "—" : (n * 100).toFixed(1) + "%";
+}
+function CompareRuns({ runs }: { runs: Run[] }) {
+  const [ids, pick] = useState<string[]>([]);
+  const shown = ids.length ? runs.filter((r) => ids.includes(r.id)) : runs;
+  if (!runs.length) return null;
+  return (
+    <section className="panel mb-6 overflow-auto">
+      <h2 className="font-bold text-xl">Compare runs</h2>
+      <p className="text-sm my-2">
+        Select runs to isolate them. Precision and recall use the last logged
+        epoch. mAP50 uses the final evaluation.
+      </p>
+      <div className="flex flex-wrap gap-4 my-4">
+        {runs.map((r) => (
+          <label key={r.id}>
+            <input
+              type="checkbox"
+              checked={ids.includes(r.id)}
+              onChange={() =>
+                pick(
+                  ids.includes(r.id)
+                    ? ids.filter((id) => id !== r.id)
+                    : [...ids, r.id],
+                )
+              }
+            />{" "}
+            {r.id.slice(0, 8)}
+          </label>
+        ))}
+      </div>
+      <table className="w-full text-sm text-left whitespace-nowrap">
+        <thead>
+          <tr>
+            {[
+              "Run",
+              "Model",
+              "Images",
+              "Epochs",
+              "Precision",
+              "Recall",
+              "mAP50",
+              "mAP50–95",
+              "Box loss",
+            ].map((t) => (
+              <th key={t} className="py-3 pr-5">
+                {t}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => {
+            const last = r.curve?.at(-1);
+            return (
+              <tr key={r.id} className="border-t border-[var(--line)]">
+                {[
+                  r.id.slice(0, 8),
+                  r.model,
+                  r.images ?? "—",
+                  r.epoch,
+                  pct(last?.precision),
+                  pct(last?.recall),
+                  pct(r.map50),
+                  pct(last?.map),
+                  last?.loss?.toFixed(3) ?? "—",
+                ].map((v, i) => (
+                  <td key={i} className="py-3 pr-5">
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {shown.map((r) =>
+        r.curve?.length ? (
+          <div key={r.id} className="flex gap-3 items-center text-xs mt-3">
+            <span>{r.id.slice(0, 8)} · mAP50–95 per epoch</span>
+            <div className="flex h-12 items-end gap-1 flex-1 border-b border-[var(--line)]">
+              {r.curve.map((p) => (
+                <span
+                  className="bg-violet-500 flex-1 max-w-12"
+                  key={p.epoch}
+                  title={"Epoch " + p.epoch + " · " + pct(p.map)}
+                  style={{ height: Math.max(1, p.map * 100) + "%" }}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null,
+      )}
+    </section>
+  );
+}
+export default function Training() {
+  const [runs, set] = useState<Run[]>([]),
+    [msg, say] = useState("Loading runs…");
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const r = await fetch("/api/training", { signal: controller.signal });
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        set(data.items);
+        say(
+          data.items.length
+            ? ""
+            : "No runs yet. Save boxes on two or more images to start training.",
+        );
+      } catch {
+        if (!controller.signal.aborted)
+          say("Cannot reach training service. Retrying…");
+      }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <main className="max-w-6xl mx-auto py-12 px-5">
+      <Link href="/datasets">← Projects</Link>
+      <h1 className="my-6 text-3xl font-bold">Training runs</h1>
+      <p className="mb-6">{msg}</p>
+      <CompareRuns runs={runs} />
+      {runs.map((run) => (
+        <article key={run.id} className="panel mb-4 grid gap-3">
+          <h2 className="font-bold">
+            {run.model} · {run.id.slice(0, 8)} · {run.status}
+          </h2>
+          <time>{new Date(run.created_at).toLocaleString()}</time>
+          <progress
+            className="w-full accent-violet-600"
+            max={run.epochs}
+            value={run.epoch}
+          />
+          Epoch {run.epoch} / {run.epochs}
+          {run.error && <p role="alert">{run.error}</p>}
+          {run.status === "completed" && (
+            <>
+              <p>Validation mAP50 · {((run.map50 || 0) * 100).toFixed(1)}%</p>
+              <a className="cta" href={"/api/training?id=" + run.id}>
+                Download weights
+              </a>
+            </>
+          )}
+        </article>
+      ))}
+      <Link className="cta" href="/datasets">
+        Open datasets
+      </Link>
+    </main>
+  );
+}

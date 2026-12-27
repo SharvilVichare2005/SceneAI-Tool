@@ -25,7 +25,7 @@ export function ImageUploader({
     if (!file) return;
     setError(null);
     if (!file.type.startsWith("image/")) {
-      setError("Please choose a JPG, PNG, WEBP, or GIF image.");
+      setError("Please choose a JPG, PNG or WebP image.");
       return;
     }
     setProcessing(true);

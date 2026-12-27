@@ -4,21 +4,12 @@
  * API Documentation: https://moondream.ai
  */
 
+import {hosted,db,site} from './backend';
 import * as FileSystem from 'expo-file-system/legacy';
-import Constants from 'expo-constants';
+
 
 // API Configuration
 const API_BASE_URL = 'https://api.moondream.ai/v1';
-
-// Get API key from environment - for Expo, use app.json extra or Constants
-const getApiKey = (): string => {
-    // Try to get from Expo Constants
-    const apiKey = Constants.expoConfig?.extra?.moondreamApiKey ||
-        process.env.EXPO_PUBLIC_MOONDREAM_API_KEY ||
-        process.env.MOONDREAM_API_KEY ||
-        '';
-    return apiKey;
-};
 
 // =============================================================================
 // TYPES
@@ -70,7 +61,7 @@ import { Platform } from 'react-native';
  */
 async function imageToBase64(imageUri: string): Promise<string> {
     try {
-        if (Platform.OS === 'web') {
+        if (Platform.OS === 'web' || imageUri.startsWith('https://')) {
             if (imageUri.startsWith('data:image')) {
                 return imageUri;
             }
@@ -111,7 +102,14 @@ async function apiRequest<T>(
     body: Record<string, unknown>,
     customApiKey?: string
 ): Promise<T> {
-    const apiKey = customApiKey || getApiKey();
+    if(hosted && db){
+      const {data:{session}}=await db.auth.getSession()
+      if(!session) throw Error("Sign in to use SceneAI")
+      const res=await fetch(site+"/api/inference"+endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify(body)})
+      if(!res.ok)throw Error("SceneAI request failed ("+res.status+")")
+      return res.json()
+    }
+    const apiKey = customApiKey;
 
     if (!apiKey || apiKey === 'your_api_key_here') {
         throw new Error('MOONDREAM_API_KEY is not configured. Please add your API key.');

@@ -30,6 +30,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+import registry
+import studio
+from time import monotonic
+from functools import lru_cache
+
+@lru_cache(maxsize=4096)
+def counter(client, minute):
+    return [0]
+
+import logging
+import json
+from pydantic import Field
 from models import manager
 from image_utils import decode_image, polygon_to_svg
 
@@ -37,15 +49,41 @@ app = FastAPI(title="DL/NLP/YOLO Inference Server (Moondream replacement)")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.getenv("CORS_ORIGINS","http://localhost:3000").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+issuer = os.getenv("SUPABASE_URL","").rstrip("/")
+if issuer:
+    import jwt
+    issuer += "/auth/v1"
+    jwks = jwt.PyJWKClient(issuer + "/.well-known/jwks.json")
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    if request.method=="OPTIONS":
+        return await call_next(request)
+    if not issuer and request.headers.get("origin") and request.headers["origin"] not in os.getenv("CORS_ORIGINS","http://localhost:3000").split(","):
+        return JSONResponse({"detail":"Origin denied"},403)
+    if int(request.headers.get("content-length", "0")) > 15_000_000:
+        return JSONResponse({"detail":"Upload too large"}, 413)
+    if request.url.path != "/health" and issuer:
+        try:
+            token = request.headers.get("authorization","").removeprefix("Bearer ")
+            key = await run_in_threadpool(jwks.get_signing_key_from_jwt, token)
+            request.state.user = jwt.decode(token, key.key, algorithms=["ES256","RS256"], audience="authenticated", issuer=issuer, options={"require":["sub","exp"]})
+        except Exception:
+            return JSONResponse({"detail":"Sign in required"}, 401)
+    if request.method == "POST":
+        client = request.state.user["sub"] if issuer else request.client.host if request.client else "local"
+        count = counter(client,int(monotonic()//60))
+        count[0] += 1
+        if count[0] > int(os.getenv("RATE_LIMIT","60")):
+            return JSONResponse({"detail":"Too many requests. Retry in one minute."},429,headers={"Retry-After":"60"})
     response = await call_next(request)
+    logging.getLogger("uvicorn.error").info(json.dumps({"route":request.url.path,"status":response.status_code}))
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Server"] = "SceneAI-Shield-Engine"
@@ -82,7 +120,7 @@ class QueryReq(BaseModel):
 class ObjectReq(BaseModel):
     image_url: str
     object: str = ""
-    conf: float = 0.2
+    conf: float = Field(0.2, ge=0, le=1)
     model: str = ""
     mode_tier: str = "high"
 
@@ -97,22 +135,14 @@ class ProjectCreate(BaseModel):
     description: str = ""
 
 
-class TrainingRunCreate(BaseModel):
-    project_id: str
-    model: str = "yolo11m"
-    epochs: int = 50
-    batch_size: int = 16
-    image_size: int = 640
-    learning_rate: float = 0.001
-    device: Literal["cpu", "cuda"] = "cpu"
-
+from training import Job, enqueue, previous, root as training_root
 
 class Credentials(BaseModel):
     email: str
     password: str
 
 
-AUTH_SECRET = os.environ.get("AUTH_SECRET", "local-development-secret-change-me")
+AUTH_SECRET = os.environ.get("AUTH_SECRET", secrets.token_hex(32))
 TOKEN_TTL_HOURS = 24
 _users: dict[str, dict[str, str]] = {}
 
@@ -148,16 +178,14 @@ def _current_user(authorization: str | None = Header(default=None)) -> dict[str,
 # The workspace API is intentionally storage-agnostic for the MVP. These records
 # can be swapped for the PostgreSQL repository in server/workspace_schema.sql
 # without changing the React client contract.
-_projects = [
-    {"id": "warehouse-safety", "name": "Warehouse safety", "task": "detection", "images": 12840, "labeled": 82, "updated_at": "12 min ago"},
-    {"id": "retail-shelf-audit", "name": "Retail shelf audit", "task": "segmentation", "images": 8420, "labeled": 64, "updated_at": "48 min ago"},
-    {"id": "roadside-inventory", "name": "Roadside inventory", "task": "detection", "images": 4180, "labeled": 38, "updated_at": "Yesterday"},
-]
-_training_runs = [
-    {"id": "run-240", "project_id": "warehouse-safety", "model": "yolo11m", "status": "completed", "map50": 0.948, "created_at": "12 min ago"},
-    {"id": "run-239", "project_id": "retail-shelf-audit", "model": "yolov8m-seg", "status": "running", "map50": 0.893, "created_at": "18 min ago"},
-]
+projects_by_user = {}
+runs_by_user = previous()
 
+def run_key(request):
+    return hashlib.sha256(identity(request).encode()).hexdigest()
+
+def identity(request):
+    return request.state.user["sub"] if issuer else "local"
 
 def _decode(image_url: str):
     """decode_image with a friendly error instead of a raw traceback."""
@@ -211,13 +239,15 @@ def current_user(user: dict[str, str] = Depends(_current_user)):
 
 
 @app.get("/api/projects")
-def list_projects():
+def list_projects(request:Request):
+    _projects = projects_by_user.setdefault(identity(request),[])
     """List projects for the web workspace. Replace the in-memory store with Postgres in production."""
     return {"items": _projects, "total": len(_projects)}
 
 
 @app.post("/api/projects", status_code=201)
-def create_project(req: ProjectCreate):
+def create_project(req: ProjectCreate,request:Request):
+    _projects = projects_by_user.setdefault(identity(request),[])
     project = {
         "id": req.name.lower().replace(" ", "-"),
         "name": req.name.strip(),
@@ -232,36 +262,54 @@ def create_project(req: ProjectCreate):
 
 
 @app.get("/api/training/runs")
-def list_training_runs():
-    return {"items": _training_runs, "total": len(_training_runs)}
+def list_training_runs(request:Request):
+    _training_runs = runs_by_user.setdefault(run_key(request),[])
+    return {"items": [studio.metrics(r) for r in _training_runs], "total": len(_training_runs)}
 
 
 @app.post("/api/training/runs", status_code=202)
-def create_training_run(req: TrainingRunCreate):
-    run = {
-        "id": f"run-{len(_training_runs) + 241}",
-        "project_id": req.project_id,
-        "model": req.model,
-        "status": "queued",
-        "map50": None,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "config": req.model_dump(),
-    }
-    _training_runs.insert(0, run)
-    return run
+def create_training_run(req: Job,request:Request):
+    return enqueue(req, runs_by_user.setdefault(run_key(request),[]),identity(request))
+
+
+@app.get("/api/training/runs/{run_id}/weights")
+def download_weights(run_id:str,request:Request):
+    from fastapi.responses import FileResponse
+    runs=runs_by_user.get(run_key(request),[])
+    if not any(r["id"]==run_id and r["status"]=="completed" for r in runs):
+        raise HTTPException(404,"No completed run")
+    return FileResponse(training_root/run_id/"weights"/"best.pt",filename=run_id+".pt")
+
+
+@app.post("/versions")
+def versions(req:studio.Revision,request:Request):
+    return studio.revisions(run_key(request),req)
+
+
+from evaluation import Evaluation, evaluate
+
+
+@app.post("/evaluate")
+def evaluate_dataset(req: Evaluation):
+    return evaluate(req)
+
+
+@app.post("/quality")
+def quality(req:ObjectReq):
+    return studio.quality(_decode(req.image_url)[1])
+
+
+@app.post("/checkpoint")
+def checkpoint(req:ObjectReq,request:Request):
+    return studio.predict(req.model,runs_by_user.get(run_key(request),[]),_decode(req.image_url)[1],req.conf)
 
 
 @app.get("/api/model-hub")
 def model_hub():
-    return {
-        "items": [
-            {"id": "yolo11", "name": "YOLO11", "task": "detection", "framework": "PyTorch", "status": "ready"},
-            {"id": "yolov8-seg", "name": "YOLOv8-seg", "task": "segmentation", "framework": "PyTorch", "status": "ready"},
-            {"id": "resnet50", "name": "ResNet-50", "task": "classification", "framework": "PyTorch / TensorFlow", "status": "ready"},
-            {"id": "alexnet", "name": "AlexNet", "task": "classification", "framework": "PyTorch", "status": "ready"},
-            {"id": "custom", "name": "Custom model", "task": "custom", "framework": "PyTorch / TensorFlow", "status": "available"},
-        ]
-    }
+    return {"items": [{"id": name, "task": task} for task,names in {
+        "detection/segmentation": manager.model_info()["options"],
+        "detection": ["world","rtdetr"], "click": ["sam2"],
+        "vision": ["blip",*registry.VISION]}.items() for name in names]}
 
 
 @app.get("/health")
@@ -291,9 +339,14 @@ def set_model(req: ModelReq):
 async def caption(req: CaptionReq):
     pil, _ = await run_in_threadpool(_decode, req.image_url)
     try:
+        if req.model in registry.VISION:
+            try:
+                return {"caption": await run_in_threadpool(registry.describe, req.model, pil, "")}
+            except Exception:
+                logging.exception("Caption fallback to BLIP")
         text = await run_in_threadpool(manager.caption, pil, req.length)
     except (ImportError, ModuleNotFoundError):
-        text = "Image received. Install the Transformers runtime to enable local BLIP captioning."
+        raise HTTPException(503,"Caption runtime unavailable")
     return {"caption": text}
 
 
@@ -301,9 +354,14 @@ async def caption(req: CaptionReq):
 async def query(req: QueryReq):
     pil, _ = await run_in_threadpool(_decode, req.image_url)
     try:
+        if req.model in registry.VISION:
+            try:
+                return {"answer": await run_in_threadpool(registry.describe, req.model, pil, req.question)}
+            except Exception:
+                logging.exception("VQA fallback to BLIP")
         answer = await run_in_threadpool(manager.query, pil, req.question, req.mode_tier, req.model)
     except (ImportError, ModuleNotFoundError):
-        answer = "Image received. Install the Transformers runtime to enable local visual question answering."
+        raise HTTPException(503,"Question answering unavailable")
     return {"answer": answer}
 
 
@@ -311,9 +369,13 @@ async def query(req: QueryReq):
 async def detect(req: ObjectReq):
     _, npimg = await run_in_threadpool(_decode, req.image_url)
     try:
+        if req.model in ("world","rtdetr"):
+            if req.model == "world" and not req.object.strip():
+                raise HTTPException(422, "Enter a prompt")
+            return {"objects": await run_in_threadpool(registry.boxes, npimg, req.object, req.conf, req.model)}
         objs, _ = await run_in_threadpool(manager.detect, npimg, req.object, req.conf, req.model)
     except (ImportError, ModuleNotFoundError):
-        objs = []
+        raise HTTPException(503,"Detection runtime unavailable")
     return {"objects": objs}
 
 
@@ -323,7 +385,7 @@ async def point(req: ObjectReq):
     try:
         pts = await run_in_threadpool(manager.points, npimg, req.object, req.conf, req.model)
     except (ImportError, ModuleNotFoundError):
-        pts = []
+        raise HTTPException(503,"Point runtime unavailable")
     return {"points": pts}
 
 
@@ -336,3 +398,14 @@ async def segment(req: ObjectReq):
     (poly, bbox_px), (W, H) = res
     path, bbox = polygon_to_svg(poly, bbox_px, W, H)
     return {"path": path, "bbox": bbox}
+
+class Click(BaseModel):
+    image_url: str
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+
+
+@app.post("/mask")
+async def click_mask(req: Click):
+    _, image = await run_in_threadpool(_decode, req.image_url)
+    return {"polygon": await run_in_threadpool(registry.mask, image, req.x, req.y)}
