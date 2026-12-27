@@ -125,12 +125,79 @@ button,summary{cursor:pointer}button:disabled{opacity:.55;cursor:wait}
 .team-room label input{margin-left:6px;max-width:100%}
 .team-room summary{color:var(--accent)}
 .team-room input{max-width:100%;margin-left:0}
-.launch>nav{border-bottom:1px solid var(--line)}
-.launch>section:first-of-type{position:relative;isolation:isolate}
-.launch>section:first-of-type:before{content:"";position:absolute;inset:0;background:radial-gradient(#5b91d24a 1px,transparent 1px) 0 0/18px 18px;mask-image:linear-gradient(100deg,transparent 24%,black);z-index:-1}
-.launch>section:first-of-type>.panel{background:#101c33;color:#f1f7ff;--accent:#63efd9;box-shadow:0 26px 56px -22px #143a7b80;border:1px solid #365073}
-.launch>section:first-of-type>.panel input{color:var(--ink)}
 .aurora{background:radial-gradient(ellipse at bottom left,#078988,transparent 60%),linear-gradient(145deg,#101c33,#244f9c)}
 @media(min-width:768px){.project-list .project-card{grid-template-columns:90px minmax(0,1fr) auto auto;align-items:center;font-size:13px;padding:10px 16px}.project-list progress{grid-column:2/-1}.project-list .cover{grid-row:span 2}}
 @media(max-width:1023px){.console{display:block}.console>aside{display:none}}
 @media(max-width:520px){.team-room label input{display:block;width:100%;margin:4px 0}.command{gap:6px;font-size:12px}}
+
+.observatory{--mint:#75ffce}
+.observatory :is(nav,section,footer){width:min(91%,1360px);margin-inline:auto}
+.night{background:radial-gradient(ellipse at 71% 68%,#11444088,transparent 53%),linear-gradient(115deg,#080f18,#07131b);color:#f4faff;--accent:var(--mint);overflow:hidden;position:relative;isolation:isolate}
+.night:before{content:"";position:absolute;inset:0;z-index:-2;background-image:linear-gradient(#9ce9f008 1px,transparent 1px),linear-gradient(90deg,#9ce9f008 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to left,black,transparent)}
+.wave-field{position:absolute;width:100%;height:440px;bottom:-108px;left:0;pointer-events:none;z-index:-1;mask-image:linear-gradient(to top,black 10%,transparent 96%)}
+.night nav{border-bottom:1px solid #ffffff20;font-size:14px;color:#c0ced7;font-weight:550}
+.night nav strong{font-size:24px;letter-spacing:-1px;color:#fff}
+.night nav select,.night nav a:last-child,.night nav button{color:white;background:#13212b;border:1px solid #ffffff24;border-radius:9px;padding:8px 12px}
+.night nav a:hover,.explore:hover{color:var(--mint)}
+.night .hero{padding-block:clamp(45px,6vw,100px);gap:4%;grid-template-columns:43% 53%}
+.pitch{animation:rise .85s both}
+.pitch p:first-child{display:flex;align-items:center;gap:12px;font:600 12px monospace}
+.pitch p:first-child:before{content:"";width:30px;height:2px;background:var(--mint)}
+.pitch h1{font-size:clamp(52px,5.95vw,91px);font-weight:650;line-height:1.04;letter-spacing:-.075em;margin-block:27px}
+.pitch h1 span{background:linear-gradient(100deg,#59ebbf 15%,#baffe5 40%,#61dafa 70%,#59ebbf);background-size:200%;background-clip:text;color:transparent;animation:prism 7s linear infinite}
+.pitch .cta{color:#061e19;background:var(--mint);border-radius:10px;padding:15px 21px;font-size:15px;box-shadow:0 6px 35px #42ecbe26}
+.pitch .cta:hover{background:white;transform:translateY(-3px)}
+.explore{margin-left:22px;font-weight:600;font-size:14px;white-space:nowrap}
+.lens{position:relative;background:#0c1822;border-radius:20px;box-shadow:0 28px 64px #0007,0 0 65px #21f5ca0d;min-width:0;padding:0 13px 10px;border:1px solid #51717b;animation:rise .9s .12s both}
+.lens:before{content:"";position:absolute;top:-1px;left:15%;width:40%;height:1px;background:linear-gradient(90deg,transparent,var(--mint),transparent);animation:driftlight 5s alternate infinite}
+.lens-head,.lens-controls,.lens-note,.tune,.tune label,.lens button,.tool-heading,.tool-heading a,.observatory footer{display:flex;align-items:center;gap:9px}
+.lens-head,.tune,.lens-note{font:12px ui-monospace,monospace;color:#bacad5;padding:9px 6px}
+.lens-head{height:49px}
+.signal{background:var(--mint);width:7px;height:7px;box-shadow:0 0 12px #52ffc9;border-radius:50%}
+.lens-head b{color:#fff;font-size:13px}
+.sample{border-left:1px solid #ffffff30;padding-left:12px}
+.lens :is(button,a) svg{width:17px;height:17px}
+.lens button,.lens a{padding:8px;border-radius:7px}
+.lens :is(button,a):hover{background:#263844;color:white}
+.photo{position:relative;border-radius:11px;overflow:hidden;background:#030a11}
+.plane{position:relative;transition:transform .36s;transform-origin:var(--zx,50%) var(--zy,50%)}
+.zoom{cursor:zoom-in}
+.zoom .plane{transform:scale(1.8)}
+.plane img{width:100%;display:block}
+.prediction{--t:#78ffcb;position:absolute;border:1.6px solid var(--t);box-shadow:inset 0 0 16px #73ffe512;animation:locate .62s both}
+.prediction.bike{--t:#ffbe64}
+.prediction.mask{border-color:transparent;box-shadow:none}
+.prediction span{position:absolute;white-space:nowrap;color:#081217;font:bold clamp(9px,.8vw,12px) monospace;background:var(--t);padding:3px 6px;border-radius:4px 4px 0 0}
+.sweep{position:absolute;inset:0 0 auto;height:16%;background:linear-gradient(transparent,#60ffd025);border-bottom:1px solid #b5ffeabb;animation:sweep 6s ease-in-out infinite;pointer-events:none}
+.frozen .sweep,.frozen:before,.night:has(.frozen) .pitch h1 span{animation-play-state:paused}
+.lens-controls{padding-block:10px;border-bottom:1px solid #ffffff1c;font-size:13px;font-weight:600;color:#b7c5d2}
+.lens-controls button{padding-inline:13px}
+.lens-controls button[aria-pressed=true]{background:#18443e;color:var(--mint)}
+.tune{justify-content:space-between;flex-wrap:wrap}
+.tune input{accent-color:var(--mint);width:clamp(68px,10vw,175px)}
+.lens-note{justify-content:space-between;padding:0;flex-wrap:wrap}
+.lens-note small{padding:0 5px;font-size:11px}
+.lens-note button{color:var(--mint);font-weight:600}
+.observatory #tools{padding-block:55px}
+.tool-heading,.observatory footer{justify-content:space-between;margin-bottom:26px}
+.tool-heading a{color:var(--accent);font-size:14px;font-weight:650}
+.tool-heading h2,.observatory #faq h2{font-size:clamp(23px,3vw,40px);font-weight:700;letter-spacing:-.055em}
+.instrument a{position:relative;display:block;height:100%;padding:26px;border-radius:15px;background:var(--paper);border:1px solid var(--line);overflow:hidden}
+.instrument a:after{content:"";position:absolute;right:-45px;bottom:-70px;width:190px;aspect-ratio:1;background:repeating-radial-gradient(circle,#108c982b 0 1px,transparent 2px 9px);mask-image:linear-gradient(135deg,transparent 27%,black);transition:transform .5s}
+.instrument a:hover:after{transform:scale(1.45)}
+.instrument a:hover{border-color:#24baa4}
+.instrument a div{width:44px;height:44px;display:grid;place-items:center;background:#27ceaa22;color:#09887c;border-radius:12px}
+.dark .instrument a div{color:var(--mint)}
+.instrument h3{font-size:20px;font-weight:650;margin:18px 0 6px;letter-spacing:-.04em}
+.instrument p{opacity:.75;font-size:14px;max-width:80%}
+.observatory #faq{margin-top:0}
+.observatory footer{border-top:1px solid var(--line);padding:28px 0}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+@keyframes locate{from{opacity:0;transform:scale(1.24)}}
+@keyframes driftlight{to{transform:translateX(100%)}}
+@keyframes prism{to{background-position:200%}}
+@keyframes sweep{0%,65%,100%{opacity:0}5%,55%{opacity:1}0%{transform:translateY(-100%)}65%,100%{transform:translateY(620%)}}
+@media(max-width:950px){.night .hero{grid-template-columns:1fr;gap:36px;max-width:720px}.pitch h1{font-size:clamp(46px,10.5vw,76px)}.pitch p:first-child{font-size:10px}.night nav{gap:8px}.night nav strong{font-size:19px}.night nav select{max-width:60px}.night nav :is(select,button,a:last-child){padding:7px}.lens-controls{gap:2px}.lens-controls button{padding:7px;gap:5px}.tune{font-size:11px}.lens{padding-inline:8px}.lens-note{gap:2px}.lens-note small{font-size:10px}.explore{margin-left:11px}.tool-heading{flex-wrap:wrap}.sample{font-size:10px}}
+@media(max-width:410px){.lens-controls button svg,.sample{display:none}.pitch .cta{padding:13px;font-size:14px}.explore{font-size:12px}.lens-head{height:42px}.tune label{gap:4px}.lens-controls button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.observatory *,.observatory *:before{animation:none!important;transition:none!important}.sweep{display:none}.instrument{transform:none!important}}
+.photo[role=button]{cursor:crosshair}.tune[hidden]{display:none}
