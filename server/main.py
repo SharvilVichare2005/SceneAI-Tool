@@ -16,21 +16,22 @@ Run from the server/ directory:
     uvicorn main:app --reload --port 8000
 """
 
-from datetime import datetime, timedelta, timezone
-import base64
 import hashlib
-import hmac
 import os
-import secrets
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 import registry
+import verification
+import vocabulary
+import extra_models
+from matching import matches, parse
+from detection_queue import DetectionQueue
 import studio
 from time import monotonic
 from functools import lru_cache
@@ -55,6 +56,12 @@ app.add_middleware(
 )
 
 
+service_role = os.getenv("SCENE_SERVICE_ROLE","all")
+if service_role not in ("all","inference","training"):
+    raise RuntimeError("Invalid SCENE_SERVICE_ROLE")
+if service_role != "all" and not os.getenv("SUPABASE_URL"):
+    raise RuntimeError("Separate services require SUPABASE_URL")
+
 issuer = os.getenv("SUPABASE_URL","").rstrip("/")
 if issuer:
     import jwt
@@ -69,6 +76,11 @@ async def add_security_headers(request: Request, call_next):
         return JSONResponse({"detail":"Origin denied"},403)
     if int(request.headers.get("content-length", "0")) > 15_000_000:
         return JSONResponse({"detail":"Upload too large"}, 413)
+    if service_role != "all" and request.url.path != "/health":
+        path = request.url.path.rstrip("/")
+        training_route = path == "/checkpoint" or path.startswith("/api/training/")
+        if training_route != (service_role == "training"):
+            return JSONResponse({"detail":"Route unavailable on this service"},404)
     if request.url.path != "/health" and issuer:
         try:
             token = request.headers.get("authorization","").removeprefix("Bearer ")
@@ -135,44 +147,7 @@ class ProjectCreate(BaseModel):
     description: str = ""
 
 
-from training import Job, enqueue, previous, root as training_root
-
-class Credentials(BaseModel):
-    email: str
-    password: str
-
-
-AUTH_SECRET = os.environ.get("AUTH_SECRET", secrets.token_hex(32))
-TOKEN_TTL_HOURS = 24
-_users: dict[str, dict[str, str]] = {}
-
-
-def _password_hash(password: str, salt: str | None = None) -> tuple[str, str]:
-    """Hash passwords with a per-user salt without storing plaintext."""
-    salt = salt or secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 310_000)
-    return salt, base64.b64encode(digest).decode()
-
-
-def _issue_token(email: str) -> str:
-    expires = int((datetime.now(timezone.utc) + timedelta(hours=TOKEN_TTL_HOURS)).timestamp())
-    payload = f"{email}|{expires}"
-    signature = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    return base64.urlsafe_b64encode(f"{payload}|{signature}".encode()).decode()
-
-
-def _current_user(authorization: str | None = Header(default=None)) -> dict[str, str]:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authentication required")
-    try:
-        email, expires, signature = base64.urlsafe_b64decode(authorization[7:]).decode().rsplit("|", 2)
-        payload = f"{email}|{expires}"
-        expected = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(signature, expected) or int(expires) < int(datetime.now(timezone.utc).timestamp()):
-            raise ValueError
-        return {"email": email, "name": _users.get(email, {}).get("name", email.split("@")[0])}
-    except (ValueError, UnicodeDecodeError):
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
+from training import Job, cancel, enqueue, previous, root as training_root
 
 
 # The workspace API is intentionally storage-agnostic for the MVP. These records
@@ -209,35 +184,6 @@ def root():
     }
 
 
-@app.post("/api/auth/register", status_code=201)
-def register(credentials: Credentials):
-    email = credentials.email.strip().lower()
-    if "@" not in email or len(credentials.password) < 8:
-        raise HTTPException(status_code=422, detail="Use a valid email and a password of at least 8 characters")
-    if email in _users:
-        raise HTTPException(status_code=409, detail="An account with this email already exists")
-    salt, password_hash = _password_hash(credentials.password)
-    _users[email] = {"name": email.split("@")[0].replace(".", " ").title(), "salt": salt, "password_hash": password_hash}
-    return {"token": _issue_token(email), "user": {"email": email, "name": _users[email]["name"]}}
-
-
-@app.post("/api/auth/login")
-def login(credentials: Credentials):
-    email = credentials.email.strip().lower()
-    user = _users.get(email)
-    if not user:
-        raise HTTPException(status_code=401, detail="Email or password is incorrect")
-    _, candidate_hash = _password_hash(credentials.password, user["salt"])
-    if not hmac.compare_digest(candidate_hash, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Email or password is incorrect")
-    return {"token": _issue_token(email), "user": {"email": email, "name": user["name"]}}
-
-
-@app.get("/api/auth/me")
-def current_user(user: dict[str, str] = Depends(_current_user)):
-    return {"user": user}
-
-
 @app.get("/api/projects")
 def list_projects(request:Request):
     _projects = projects_by_user.setdefault(identity(request),[])
@@ -270,6 +216,11 @@ def list_training_runs(request:Request):
 @app.post("/api/training/runs", status_code=202)
 def create_training_run(req: Job,request:Request):
     return enqueue(req, runs_by_user.setdefault(run_key(request),[]),identity(request))
+
+
+@app.post("/api/training/runs/{run_id}/cancel")
+def cancel_training(run_id:str,request:Request):
+    return cancel(runs_by_user.get(run_key(request),[]), run_id)
 
 
 @app.get("/api/training/runs/{run_id}/weights")
@@ -308,8 +259,8 @@ def checkpoint(req:ObjectReq,request:Request):
 def model_hub():
     return {"items": [{"id": name, "task": task} for task,names in {
         "detection/segmentation": manager.model_info()["options"],
-        "detection": ["world","rtdetr"], "click": ["sam2"],
-        "vision": ["blip",*registry.VISION]}.items() for name in names]}
+        "detection": ["world","rtdetr"] + [k for k in ("rf","sam3") if extra_models.ready(k)] + vocabulary.options() + (["auto"] if verification.available() else []), "click": ["sam2"],
+        "vision": ["blip",*registry.VISION] + (["paddle"] if extra_models.ready("det") and extra_models.ready("rec") else []) + (["qwen35"] if extra_models.ready("qwen35") else [])}.items() for name in names]}
 
 
 @app.get("/health")
@@ -324,7 +275,7 @@ def get_classes():
 
 @app.get("/model")
 def get_model():
-    return manager.model_info()
+    return {**manager.model_info(), "capabilities": extra_models.capabilities()}
 
 
 @app.post("/model")
@@ -339,6 +290,11 @@ def set_model(req: ModelReq):
 async def caption(req: CaptionReq):
     pil, _ = await run_in_threadpool(_decode, req.image_url)
     try:
+        if req.model in ("paddle","qwen35"):
+            key = "answer" if isinstance(req,QueryReq) else "caption"
+            if req.model=="paddle":
+                return {key:await run_in_threadpool(extra_models.read_text,pil)}
+            return {key:await run_in_threadpool(extra_models.describe,pil,getattr(req,"question",""))}
         if req.model in registry.VISION:
             try:
                 return {"caption": await run_in_threadpool(registry.describe, req.model, pil, "")}
@@ -354,6 +310,11 @@ async def caption(req: CaptionReq):
 async def query(req: QueryReq):
     pil, _ = await run_in_threadpool(_decode, req.image_url)
     try:
+        if req.model in ("paddle","qwen35"):
+            key = "answer" if isinstance(req,QueryReq) else "caption"
+            if req.model=="paddle":
+                return {key:await run_in_threadpool(extra_models.read_text,pil)}
+            return {key:await run_in_threadpool(extra_models.describe,pil,getattr(req,"question",""))}
         if req.model in registry.VISION:
             try:
                 return {"answer": await run_in_threadpool(registry.describe, req.model, pil, req.question)}
@@ -365,15 +326,45 @@ async def query(req: QueryReq):
     return {"answer": answer}
 
 
+detections = DetectionQueue()
+
+
 @app.post("/detect")
-async def detect(req: ObjectReq):
-    _, npimg = await run_in_threadpool(_decode, req.image_url)
+async def detect(req: ObjectReq, request: Request):
+    owner = run_key(request) if issuer else None
+    if req.model not in ("world", "rtdetr", "auto", "yoloe", "onnx", "rf", "sam3"):
+        info = manager.model_info()
+        selected = req.model.strip().lower()
+        if selected not in info["options"]:
+            selected = info["model"]
+        req = req.model_copy(update={"model": selected})
+    return await detections.execute(owner, req, predict_objects)
+
+
+def predict_objects(req: ObjectReq):
+    pil, npimg = _decode(req.image_url)
     try:
+        if req.model in ("rf","sam3"):
+            return {"objects":extra_models.detect(pil,req.object,req.conf,req.model)}
+        if req.model == "yoloe":
+            return {"objects": vocabulary.detect(npimg, req.object, req.conf)}
+        if req.model == "onnx" and "onnx" not in vocabulary.options():
+            raise HTTPException(503, "Verified ONNX export is missing. Run export_cpu.py.")
+        if req.model == "auto":
+            query, _ = parse(req.object)
+            if query and verification.available() and not any(
+                matches(label, query) for label in manager._load_detect("yolo26n").names.values()
+            ):
+                return {"objects": vocabulary.detect(npimg, req.object, req.conf)}
+            if not verification.available():
+                raise HTTPException(503, "Auto needs local YOLO26n detection and segmentation weights")
+            boxes = verification.auto_detect(manager, npimg, req.object, req.conf)
+            return {"objects": boxes}
         if req.model in ("world","rtdetr"):
             if req.model == "world" and not req.object.strip():
                 raise HTTPException(422, "Enter a prompt")
-            return {"objects": await run_in_threadpool(registry.boxes, npimg, req.object, req.conf, req.model)}
-        objs, _ = await run_in_threadpool(manager.detect, npimg, req.object, req.conf, req.model)
+            return {"objects": registry.boxes(npimg, req.object, req.conf, req.model)}
+        objs, _ = manager.detect(npimg, req.object, req.conf, req.model)
     except (ImportError, ModuleNotFoundError):
         raise HTTPException(503,"Detection runtime unavailable")
     return {"objects": objs}

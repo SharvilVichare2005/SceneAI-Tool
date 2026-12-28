@@ -94,7 +94,17 @@ export default function AnalysisPage() {
   const [image, setImage] = useState<ReturnType<typeof getSelectedImage>>(null);
   const [selectedMode, setSelectedMode] = useState<AnalysisMode>("detect");
   const [vision, setVision] = useState("");
+  const [engines, setEngines] = useState<{cuda:boolean; qwen35:boolean; sam3:boolean}>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/inference/model", {signal: controller.signal, cache: "no-store"})
+      .then(r=>r.ok?r.json():null)
+      .then(data=>{if(data?.capabilities) setEngines(data.capabilities);})
+      .catch(()=>{});
+    return ()=>controller.abort();
+  }, []);
   const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
+  const [detector, setDetector] = useState("");
   const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,9 +210,7 @@ export default function AnalysisPage() {
             image.dataUrl,
             detectAll ? "" : selectedClass,
             baseUrl,
-            ["caption", "query"].includes(selectedMode) && vision
-              ? vision
-              : selectedModelId,
+            detector || selectedModelId,
             selectedTier,
           );
           setResult({ objects: r.objects });
@@ -258,6 +266,7 @@ export default function AnalysisPage() {
     baseUrl,
     vision,
     selectedModelId,
+    detector,
     selectedTier,
   ]);
 
@@ -334,7 +343,7 @@ export default function AnalysisPage() {
 
     const label =
       selectedMode === "detect"
-        ? "Object or Search Prompt to Detect (Type anything)"
+        ? "Object class or colour and class"
         : selectedMode === "point"
           ? "Object or Search Prompt to Locate Points"
           : "Object or Search Prompt to Segment";
@@ -438,6 +447,16 @@ export default function AnalysisPage() {
             title="Detection Results"
             text={`${result.objects.length} object${result.objects.length === 1 ? "" : "s"} identified`}
           />
+          {result.objects.some((box) => box.status) && (
+            <div className="space-y-1 text-xs" aria-live="polite">
+              {result.objects.map((box, index) => (
+                <p key={index}>
+                  {box.label} · {box.status === "confirmed" ? "Two models agree" : "Not sure"}
+                  {" · "}{box.sources?.join(" + ")}
+                </p>
+              ))}
+            </div>
+          )}
           {result.objects.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <section className="w-full space-y-2 text-sm">
@@ -645,6 +664,7 @@ export default function AnalysisPage() {
             className="h-full w-full object-contain"
           />
           {renderOverlays()}
+          {isLoading && <div aria-hidden className="sweep active-beam"/>}
         </div>
 
         {/* Task Mode Selector Tabs */}
@@ -676,7 +696,7 @@ export default function AnalysisPage() {
                 }`}
               >
                 <Zap size={13} className="text-amber-500" />
-                <span>Fast (~15ms)</span>
+                <span>Fast</span>
               </button>
 
               <button
@@ -729,10 +749,26 @@ export default function AnalysisPage() {
                       </option>
                     ))}
                   <option value="qwen">Qwen3 VL</option>
+                  <option value="paddle">PaddleOCR · read text</option>
+                  <option value="qwen35" disabled={engines?.qwen35===false}>Qwen3.5-2B{engines?.qwen35===false?" · weights missing":" · local"}</option>
                   <option value="florence">Florence 2 · caption / OCR</option>
                 </select>
               )}
-              {MODEL_PRESETS[selectedTier].map((m) => (
+              {selectedMode === "detect" && (
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  Detection engine
+                  <select className="rounded-lg border border-slate-500 p-2 bg-inherit" value={detector}
+                    disabled={isLoading} onChange={e=>{setDetector(e.target.value);setResult({});}}>
+                    <option value="">Manual</option>
+                    <option value="auto">Auto · verify or search</option>
+                    <option value="yoloe">YOLOE · open vocabulary</option>
+                    <option value="rf">RF-DETR Nano · CPU</option>
+                    <option value="sam3" disabled={engines?.sam3===false}>SAM 3{engines?.sam3?" · CUDA":engines?.cuda?" · access required":" · requires access and CUDA"}</option>
+                    <option value="onnx">ONNX · CPU</option>
+                  </select>
+                </label>
+              )}
+              {!(selectedMode === "detect" && detector) && MODEL_PRESETS[selectedTier].map((m) => (
                 <button
                   key={m.id}
                   type="button"
@@ -749,10 +785,10 @@ export default function AnalysisPage() {
             </div>
 
             <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span>{activeModelInfo.accuracy}</span>
+              <span>{selectedMode === "detect" && detector ? detector === "yoloe" ? "Comma-separated objects or leave blank for suggestions" : detector === "auto" ? "YOLO26n + verification · YOLOE for unknown classes" : detector === "rf" ? "RF-DETR Nano · COCO" : detector === "sam3" ? "Enter an object phrase" : "YOLO26n · ONNX Runtime" : activeModelInfo.accuracy}</span>
               <span>&bull;</span>
               <span className="text-emerald-600 font-bold dark:text-emerald-400">
-                {activeModelInfo.latency}
+                {selectedMode === "detect" && detector ? "Variable latency" : activeModelInfo.latency}
               </span>
             </div>
           </div>

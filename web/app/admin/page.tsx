@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import { localMode } from "@/lib/local";
 import {
   Shield,
   ShieldCheck,
@@ -27,14 +28,8 @@ import { useAuth, AppUser, UserRole } from "@/context/AuthContext";
 import { maskEmail, maskDatabaseUrl } from "@/lib/security";
 
 export default function AdminConsolePage() {
-  const {
-    user,
-    isAdmin,
-    fetchAllUsers,
-    updateUserRole,
-    isConfigured,
-    projectUrl,
-  } = useAuth();
+  const { user, isAdmin, fetchAllUsers, updateUserRole, ready, projectUrl } =
+    useAuth();
   const [usersList, setUsersList] = useState<AppUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,6 +44,7 @@ export default function AdminConsolePage() {
 
   // Load user profiles
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
     (async () => {
       setLoadingUsers(true);
@@ -56,7 +52,7 @@ export default function AdminConsolePage() {
         const list = await fetchAllUsers();
         if (active) setUsersList(list);
       } catch {
-        // fallback
+        if (active) setActionError("Could not load workspace members.");
       } finally {
         if (active) setLoadingUsers(false);
       }
@@ -64,7 +60,7 @@ export default function AdminConsolePage() {
     return () => {
       active = false;
     };
-  }, [fetchAllUsers]);
+  }, [fetchAllUsers, isAdmin]);
 
   const handleRoleChange = async (userId: string, targetRole: UserRole) => {
     setActionSuccess("");
@@ -109,6 +105,7 @@ export default function AdminConsolePage() {
   };
 
   // If user is not an Admin, show access gate
+  if (!ready) return <main className="p-10">Checking access…</main>;
   if (!isAdmin) {
     return (
       <div className="flex min-h-screen bg-[#f7f8fc] dark:bg-slate-950">
@@ -147,14 +144,13 @@ export default function AdminConsolePage() {
           <div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div>
               <div className="mb-2 flex items-center gap-2 text-xs font-bold text-violet-600 dark:text-violet-400">
-                <Crown size={15} /> Workspace Administration &amp; RBAC Shield
+                <Crown size={15} /> Workspace administration
               </div>
               <h1 className="text-3xl font-bold tracking-tight">
                 Admin Console
               </h1>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Manage role-based permissions, inspect team activity, and
-                administer database policies.
+                Search verified members and manage workspace access.
               </p>
             </div>
             <div className="flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/80 px-3.5 py-2 text-xs font-bold text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300">
@@ -232,10 +228,10 @@ export default function AdminConsolePage() {
                 </span>
               </div>
               <p className="mt-4 text-xs font-medium text-slate-500 dark:text-slate-400">
-                Supabase Protection
+                {localMode ? "Local accounts" : "Supabase Protection"}
               </p>
               <p className="mt-1 truncate text-xs font-bold text-slate-700 dark:text-slate-300">
-                RLS Policies Active
+                {localMode ? "Server role checks" : "Profile access rules"}
               </p>
             </div>
           </section>
@@ -408,7 +404,9 @@ export default function AdminConsolePage() {
                               : "Active"}
                           </td>
                           <td className="px-5 py-4 text-right">
-                            {u.role === "admin" ? (
+                            {isCurrent || u.owner ? (
+                              <span className="text-xs">Protected account</span>
+                            ) : u.role === "admin" ? (
                               <button
                                 onClick={() => handleRoleChange(u.id, "user")}
                                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
@@ -433,89 +431,92 @@ export default function AdminConsolePage() {
             </div>
           </section>
 
-          {/* Supabase Schema & SQL Security Section */}
-          <section className="mt-7 grid gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center gap-2">
-                <Database size={18} className="text-violet-600" />
-                <h3 className="font-bold text-base">
-                  Supabase Infrastructure Endpoint
-                </h3>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Protected database connection topology:
-              </p>
-              <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/70">
-                <p className="text-[10px] font-bold text-slate-400">
-                  Target Endpoint:
-                </p>
-                <p className="mt-0.5 font-mono text-violet-600 dark:text-violet-400 break-all">
-                  {maskDatabaseUrl(projectUrl, false)}
-                </p>
-              </div>
-              <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-300">
-                <p className="flex items-center gap-2">
-                  <CheckCircle2 size={14} className="text-emerald-500" />
-                  <span>Real-time GoTrue authentication active</span>
-                </p>
-                <p className="flex items-center gap-2">
-                  <CheckCircle2 size={14} className="text-emerald-500" />
-                  <span>Row Level Security (RLS) verified</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between">
+          {!localMode && (
+            <section className="mt-7 grid gap-5 lg:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-2">
-                  <Lock size={18} className="text-violet-600" />
-                  <h3 className="font-bold text-base">Database Schema Lock</h3>
+                  <Database size={18} className="text-violet-600" />
+                  <h3 className="font-bold text-base">
+                    Supabase Infrastructure Endpoint
+                  </h3>
                 </div>
-                <button
-                  onClick={() => setUnlockedSchema(!unlockedSchema)}
-                  className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  {unlockedSchema ? "Lock Schema" : "Unlock Schema"}
-                </button>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Protected database connection topology:
+                </p>
+                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/70">
+                  <p className="text-[10px] font-bold text-slate-400">
+                    Target Endpoint:
+                  </p>
+                  <p className="mt-0.5 font-mono text-violet-600 dark:text-violet-400 break-all">
+                    {maskDatabaseUrl(projectUrl, false)}
+                  </p>
+                </div>
+                <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                  <p className="flex items-center gap-2">
+                    <CheckCircle2 size={14} className="text-emerald-500" />
+                    <span>Real-time GoTrue authentication active</span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <CheckCircle2 size={14} className="text-emerald-500" />
+                    <span>Supabase profile policies required</span>
+                  </p>
+                </div>
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                SQL schema definitions are hidden by default to prevent internal
-                architecture disclosure.
-              </p>
 
-              {unlockedSchema ? (
-                <div className="mt-3">
-                  <div className="flex justify-end mb-1">
-                    <button
-                      onClick={copySqlSchema}
-                      className="flex items-center gap-1 text-[11px] font-bold text-violet-600 hover:underline"
-                    >
-                      {copiedSql ? (
-                        <Check size={12} className="text-emerald-500" />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                      <span>{copiedSql ? "Copied!" : "Copy SQL"}</span>
-                    </button>
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Lock size={18} className="text-violet-600" />
+                    <h3 className="font-bold text-base">
+                      Database Schema Lock
+                    </h3>
                   </div>
-                  <pre className="max-h-36 overflow-y-auto rounded-xl bg-slate-900 p-3 text-[10px] font-mono text-slate-200">
-                    {`CREATE TABLE IF NOT EXISTS public.profiles (
+                  <button
+                    onClick={() => setUnlockedSchema(!unlockedSchema)}
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {unlockedSchema ? "Lock Schema" : "Unlock Schema"}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  SQL schema definitions are hidden by default to prevent
+                  internal architecture disclosure.
+                </p>
+
+                {unlockedSchema ? (
+                  <div className="mt-3">
+                    <div className="flex justify-end mb-1">
+                      <button
+                        onClick={copySqlSchema}
+                        className="flex items-center gap-1 text-[11px] font-bold text-violet-600 hover:underline"
+                      >
+                        {copiedSql ? (
+                          <Check size={12} className="text-emerald-500" />
+                        ) : (
+                          <Copy size={12} />
+                        )}
+                        <span>{copiedSql ? "Copied!" : "Copy SQL"}</span>
+                      </button>
+                    </div>
+                    <pre className="max-h-36 overflow-y-auto rounded-xl bg-slate-900 p-3 text-[10px] font-mono text-slate-200">
+                      {`CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   full_name TEXT,
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
   created_at TIMESTAMPTZ DEFAULT now()
 );`}
-                  </pre>
-                </div>
-              ) : (
-                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/60">
-                  <Lock size={20} className="mx-auto mb-1 text-slate-400" />
-                  <span>Schema concealed by Master Admin lock.</span>
-                </div>
-              )}
-            </div>
-          </section>
+                    </pre>
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/60">
+                    <Lock size={20} className="mx-auto mb-1 text-slate-400" />
+                    <span>Schema concealed by Master Admin lock.</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </main>
       </div>
     </div>

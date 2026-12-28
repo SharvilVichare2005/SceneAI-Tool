@@ -30,3 +30,41 @@ def test_reject_unknown_weights_and_bad_boxes():
     bad["boxes"][0]["x_max"]=0
     with pytest.raises(ValidationError):
         Job(project_id="test",samples=[bad,example()])
+
+
+def test_owner_scoped_cancellation(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from fastapi import HTTPException
+    import training
+    import sys
+    from types import SimpleNamespace
+    start,release=Event(),Event()
+    class Fake:
+        def __init__(self,*args):
+            self.hooks={}
+        def add_callback(self,name,fn):
+            self.hooks[name]=fn
+        def train(self,**kwargs):
+            start.set()
+            assert release.wait(5)
+            self.hooks["on_train_batch_start"]()
+            raise AssertionError("Cancellation was ignored")
+    monkeypatch.setitem(sys.modules,"ultralytics",SimpleNamespace(YOLO=Fake))
+    monkeypatch.setattr(training,"root",tmp_path)
+    history=[]
+    job=Job(project_id="test",samples=[example(),example()])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        monkeypatch.setattr(training,"pool",pool)
+        first=training.enqueue(job,history,"owner")
+        assert start.wait(5)
+        second=training.enqueue(job,history,"owner")
+        with pytest.raises(HTTPException) as denied:
+            training.cancel([],first["id"])
+        assert denied.value.status_code==404
+        assert training.cancel(history,second["id"])["status"]=="cancelled"
+        assert training.cancel(history,first["id"])["status"]=="cancelling"
+        release.set()
+    assert first["status"]=="cancelled"
+    assert not training.active
+    assert all(run["status"]=="cancelled" for runs in training.previous().values() for run in runs)

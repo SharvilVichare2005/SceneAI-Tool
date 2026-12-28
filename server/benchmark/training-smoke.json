@@ -1,0 +1,19 @@
+{
+  "dataset_sha256": "61e5e3028863d8ffc3b81d6a514603954889f0edd5e4b44c4ce60b2da99aeb8e",
+  "train": 96,
+  "val": 16,
+  "test": 16,
+  "epochs": 1,
+  "seed": 42,
+  "before": {
+    "map50": 0.74793742408802,
+    "map50_95": 0.5694275285475738
+  },
+  "after": {
+    "map50": 0.7591401942853239,
+    "map50_95": 0.5607023650537557
+  },
+  "improved": false,
+  "promoted": false,
+  "weights_sha256": "82683de414611368dc2c5d713254def6b7f29acb655153e5b9d32f14c036ee6e"
+}

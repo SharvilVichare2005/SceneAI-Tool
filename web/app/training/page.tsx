@@ -145,6 +145,19 @@ export default function Training() {
             value={run.epoch}
           />
           Epoch {run.epoch} / {run.epochs}
+          {["queued","running","cancelling"].includes(run.status) && (
+            <button className="cta justify-self-start" disabled={run.status==="cancelling"}
+              onClick={async()=>{
+                try {
+                  const r=await fetch("/api/training?id="+run.id,{method:"POST"});
+                  if(!r.ok) throw Error();
+                  const updated=await r.json();
+                  set(current=>current.map(item=>item.id===run.id?updated:item));
+                } catch { say("Could not cancel this run. Check its latest status."); }
+              }}>
+              {run.status==="cancelling"?"Stopping at next batch…":"Cancel training"}
+            </button>
+          )}
           {run.error && <p role="alert">{run.error}</p>}
           {run.status === "completed" && (
             <>

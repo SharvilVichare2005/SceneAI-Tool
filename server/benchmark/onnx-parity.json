@@ -1,0 +1,42 @@
+{
+  "street": {
+    "max_pixel_error": 0.00732421875,
+    "max_score_error": 2.7060508728027344e-05,
+    "size": 1280
+  },
+  "low_light": {
+    "max_pixel_error": 0.003326416015625,
+    "max_score_error": 6.556510925292969e-06,
+    "size": 640
+  },
+  "blur": {
+    "max_pixel_error": 0.00487518310546875,
+    "max_score_error": 8.940696716308594e-06,
+    "size": 640
+  },
+  "small": {
+    "max_pixel_error": 0.0035400390625,
+    "max_score_error": 1.1026859283447266e-06,
+    "size": 640
+  },
+  "crowd": {
+    "max_pixel_error": 0.003082275390625,
+    "max_score_error": 1.8328428268432617e-05,
+    "size": 640
+  },
+  "sideline": {
+    "max_pixel_error": 0.004974365234375,
+    "max_score_error": 3.069639205932617e-05,
+    "size": 640
+  },
+  "absent_bus": {
+    "max_pixel_error": 0.004974365234375,
+    "max_score_error": 3.069639205932617e-05,
+    "size": 640
+  },
+  "absent_person": {
+    "max_pixel_error": 0.00799560546875,
+    "max_score_error": 3.166496753692627e-07,
+    "size": 640
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "suite": "v1",
+  "model": "yolo26n.pt",
+  "device": "cpu",
+  "requested_conf": 0.15,
+  "packages": {
+    "ultralytics": "8.4.244",
+    "torch": "2.13.0",
+    "numpy": "2.5.1",
+    "opencv-python": "4.10.0.84"
+  },
+  "mAP50": 0.8131188118811881,
+  "mAP50_95": 0.6818984082030153,
+  "median_ms": 439.145,
+  "classes": {
+    "person": {
+      "truth": 34,
+      "predictions": 34,
+      "tp": 30,
+      "precision": 0.8823529411764706,
+      "recall": 0.8823529411764706,
+      "f1": 0.8823529411764706,
+      "ap50": 0.8737623762376238,
+      "ap50_95": 0.6360740441288028
+    },
+    "bus": {
+      "truth": 8,
+      "predictions": 10,
+      "tp": 6,
+      "precision": 0.6,
+      "recall": 0.75,
+      "f1": 0.6666666666666666,
+      "ap50": 0.7524752475247525,
+      "ap50_95": 0.7277227722772277
+    }
+  },
+  "cases": {
+    "street": {
+      "query": "",
+      "truth": 5,
+      "predictions": 6,
+      "tp50": 5,
+      "latency_ms": 440.67
+    },
+    "low_light": {
+      "query": "",
+      "truth": 5,
+      "predictions": 7,
+      "tp50": 5,
+      "latency_ms": 426.4
+    },
+    "blur": {
+      "query": "",
+      "truth": 5,
+      "predictions": 3,
+      "tp50": 2,
+      "latency_ms": 450.16
+    },
+    "small": {
+      "query": "",
+      "truth": 5,
+      "predictions": 2,
+      "tp50": 2,
+      "latency_ms": 437.62
+    },
+    "crowd": {
+      "query": "",
+      "truth": 20,
+      "predictions": 23,
+      "tp50": 20,
+      "latency_ms": 4694.39
+    },
+    "sideline": {
+      "query": "",
+      "truth": 2,
+      "predictions": 3,
+      "tp50": 2,
+      "latency_ms": 486.93
+    },
+    "absent_bus": {
+      "query": "bus",
+      "truth": 0,
+      "predictions": 0,
+      "tp50": 0,
+      "latency_ms": 330.74
+    },
+    "absent_person": {
+      "query": "person",
+      "truth": 0,
+      "predictions": 0,
+      "tp50": 0,
+      "latency_ms": 238.89
+    }
+  },
+  "verifier": "yolo26n-seg.pt",
+  "stage": "confidence below 0.5 triggers full-frame verification"
+}

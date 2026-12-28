@@ -1,4 +1,8 @@
 "use client";
+import dynamic from "next/dynamic";
+import { detect } from "@/services/inferenceApi";
+import { Box, Columns2, Command, Volume2, VolumeX } from "lucide-react";
+import { useEffectEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
   Pause,
@@ -16,6 +20,27 @@ import samples from "@/constants/alpine.json";
 import type { Region } from "@/types/api";
 import { localMode } from "@/lib/local";
 
+const PhotonField = dynamic(() => import("./PhotonField"), { ssr: false });
+function Score({ value, paused }: { value: number; paused: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    if (paused || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.textContent = value + "%";
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    function step(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / 550));
+      el.textContent = Math.round(value * (1 - (1 - t) ** 3)) + "%";
+      if (t < 1) frame = requestAnimationFrame(step);
+    }
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value, paused]);
+  return <b ref={ref}>{value}%</b>;
+}
 function Waves({ paused }: { paused: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -127,6 +152,7 @@ export function VisionScene({
   const visible = data.filter((b) => (b.confidence ?? 1) * 100 >= min);
   const load = (file?: File) => {
     if (!file || pending || working || !localMode) return;
+    compare([]);
     setMask([]);
     message("");
     set("Detect");
@@ -135,26 +161,157 @@ export function VisionScene({
     void demo(file);
   };
   const src = preview || "/alpine.webp";
+
+  const [split, slide] = useState(50);
+  const [pair, compare] = useState<Region[][]>([]);
+  const [sound, mute] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const racing = mode === "Compare",
+    layers = mode === "Layers";
+  const commands = [
+    "Detect",
+    "Segment",
+    "Inspect",
+    "Layers",
+    ...(localMode ? ["Compare"] : []),
+  ];
+  const drop = useEffectEvent((file: File) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return;
+    load(file);
+    document.getElementById("playground")?.scrollIntoView({ block: "center" });
+  });
+  useEffect(() => {
+    function drag(e: DragEvent) {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    }
+    function receive(e: DragEvent) {
+      drag(e);
+      const file = e.dataTransfer?.files[0];
+      if (file) drop(file);
+    }
+    function key(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        dialog.current?.showModal();
+      }
+    }
+    window.addEventListener("dragover", drag);
+    window.addEventListener("drop", receive);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("dragover", drag);
+      window.removeEventListener("drop", receive);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  async function choose(next: string) {
+    dialog.current?.close();
+    if (working || pending) return;
+    set(next);
+    toggle(true);
+    if (sound && window.AudioContext) {
+      const ctx = new AudioContext(),
+        osc = ctx.createOscillator(),
+        gain = ctx.createGain();
+      gain.gain.value = 0.025;
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.11);
+      osc.onended = () => void ctx.close();
+    }
+    if (next !== "Compare" || pair.length) return;
+    busy(true);
+    message("Running YOLO26n and Auto…");
+    try {
+      const image = preview || new URL(src, location.href).href;
+      const both = await Promise.all(
+        ["yolo26n", "auto"].map((model) => detect(image, "", undefined, model)),
+      );
+      compare(both.map((r) => r.objects));
+      message("");
+    } catch (e) {
+      message((e as Error).message);
+    } finally {
+      busy(false);
+    }
+  }
   return (
     <>
       <Waves paused={paused} />
+      <dialog ref={dialog} className="commands" aria-label="Vision commands">
+        <form method="dialog">
+          <button className="float-right">Close ×</button>
+        </form>
+        <h2>Vision commands</h2>
+        {commands.map((m) => (
+          <button
+            key={m}
+            disabled={working || pending}
+            onClick={() => void choose(m)}
+          >
+            {m}
+            <span>↵</span>
+          </button>
+        ))}
+        {localMode && (
+          <button
+            disabled={working || pending}
+            onClick={() => {
+              dialog.current?.close();
+              input.current?.click();
+            }}
+          >
+            Upload photo <Upload size={16} />
+          </button>
+        )}
+      </dialog>
       <div
         id="playground"
         className={"lens " + (paused ? "frozen" : "")}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           load(e.dataTransfer.files[0]);
         }}
       >
         <div className="lens-head">
           <span className="signal" />
-          <b>{segmenting ? "SAM 2" : preview ? "YOLO26n" : "YOLO26n-seg"}</b>
+          <b>
+            {racing
+              ? "Model race"
+              : layers
+                ? "Scene layers"
+                : segmenting
+                  ? "SAM 2"
+                  : preview
+                    ? "YOLO26n"
+                    : "YOLO26n-seg"}
+          </b>
           <span className="sample">
-            {preview ? "Your image" : "Sample output"}
+            {racing
+              ? "Live comparison"
+              : preview
+                ? "Your image"
+                : "Sample output"}
           </span>
           <button
             className="ml-auto"
+            aria-label="Vision commands"
+            title="Commands (Ctrl K)"
+            onClick={() => dialog.current?.showModal()}
+          >
+            <Command />
+          </button>
+          <button
+            aria-label="Sound effects"
+            aria-pressed={sound}
+            onClick={() => mute(!sound)}
+          >
+            {sound ? <Volume2 /> : <VolumeX />}
+          </button>
+          <button
             aria-label={labels ? "Hide labels" : "Show labels"}
             title="Toggle labels"
             onClick={() => toggle(!labels)}
@@ -188,7 +345,11 @@ export function VisionScene({
               (e.clientY - r.top) / r.height,
             );
           }}
-          className={"photo " + (mode === "Inspect" ? "zoom" : "")}
+          className={
+            "photo " +
+            (layers ? "exploded " : "") +
+            (mode === "Inspect" ? "zoom" : "")
+          }
           onPointerMove={(e) => {
             const el = e.currentTarget,
               r = el.getBoundingClientRect();
@@ -215,7 +376,46 @@ export function VisionScene({
               width={preview ? undefined : 1536}
               height={preview ? undefined : 1024}
             />
-            {labels && segmenting && mask.length > 0 && (
+            {!paused && !racing && !layers && mode === "Detect" && (
+              <PhotonField key={src} src={src} />
+            )}
+            {layers && <div className="mesh" aria-hidden />}
+            {racing &&
+              pair.map((group, index) => (
+                <div
+                  className={"race-plane side" + index}
+                  key={index}
+                  style={{
+                    clipPath: index
+                      ? "inset(0 0 0 " + split + "%)"
+                      : "inset(0 " + (100 - split) + "% 0 0)",
+                  }}
+                >
+                  {labels &&
+                    group
+                      .filter((b) => (b.confidence ?? 1) * 100 >= min)
+                      .map((b, k) => (
+                        <div
+                          key={k}
+                          className={"prediction " + (index ? "bike" : "")}
+                          style={{
+                            left: b.x_min * 100 + "%",
+                            top: b.y_min * 100 + "%",
+                            width: (b.x_max - b.x_min) * 100 + "%",
+                            height: (b.y_max - b.y_min) * 100 + "%",
+                          }}
+                        >
+                          <span>
+                            {b.label}{" "}
+                            {b.confidence != null
+                              ? Math.round(b.confidence * 100) + "%"
+                              : ""}
+                          </span>
+                        </div>
+                      ))}
+                </div>
+              ))}
+            {labels && (segmenting || layers) && mask.length > 0 && (
               <svg
                 className="absolute inset-0 w-full h-full"
                 viewBox="0 0 1 1"
@@ -229,7 +429,7 @@ export function VisionScene({
                 />
               </svg>
             )}
-            {labels && !preview && mode === "Segment" && (
+            {labels && !preview && (mode === "Segment" || layers) && (
               <svg
                 className="absolute inset-0 w-full h-full"
                 viewBox="0 0 1536 1024"
@@ -248,6 +448,7 @@ export function VisionScene({
             )}
             {labels &&
               !segmenting &&
+              !racing &&
               visible.map((b, i) => (
                 <div
                   key={mode + i}
@@ -261,7 +462,7 @@ export function VisionScene({
                     top: b.y_min * 100 + "%",
                     width: (b.x_max - b.x_min) * 100 + "%",
                     height: (b.y_max - b.y_min) * 100 + "%",
-                    animationDelay: i * 0.1 + "s",
+                    animationDelay: Math.min(i, 8) * 0.065 + "s",
                   }}
                 >
                   <span
@@ -272,13 +473,47 @@ export function VisionScene({
                     }}
                   >
                     {b.label}{" "}
-                    {b.confidence != null &&
-                      Math.round(b.confidence * 100) + "%"}
+                    {b.confidence != null && (
+                      <Score
+                        value={Math.round(b.confidence * 100)}
+                        paused={paused}
+                      />
+                    )}
                   </span>
                 </div>
               ))}
           </div>
-          <div className="sweep" />
+          {racing && pair.length === 2 && (
+            <>
+              <div className="divider" style={{ left: split + "%" }}>
+                <i>↔</i>
+              </div>
+              <input
+                aria-label="Compare detections"
+                className="split"
+                type="range"
+                value={split}
+                onChange={(e) => slide(+e.target.value)}
+              />
+              <div className="race-tags">
+                <b>YOLO26n · {pair[0].length}</b>
+                <b>Auto · {pair[1].length}</b>
+              </div>
+            </>
+          )}
+          <div
+            className="sweep"
+            hidden={
+              (!!preview && !working && !pending) ||
+              (racing && !working) ||
+              layers
+            }
+          />
+          {(pending || working) && (
+            <span className="processing">
+              {pending ? "Detecting" : racing ? "Comparing" : "Tracing"}
+            </span>
+          )}
         </div>
         <div className="lens-controls">
           {(
@@ -286,21 +521,22 @@ export function VisionScene({
               ["Detect", Scan],
               ["Segment", Layers],
               ["Inspect", ZoomIn],
+              ["Layers", Box],
+              ["Compare", Columns2],
             ] as const
-          ).map(([m, Icon]) => (
-            <button
-              key={m}
-              aria-pressed={mode === m}
-              disabled={working || pending}
-              onClick={() => {
-                set(m);
-                toggle(true);
-              }}
-            >
-              <Icon />
-              {m}
-            </button>
-          ))}
+          )
+            .filter(([m]) => localMode || m !== "Compare")
+            .map(([m, Icon]) => (
+              <button
+                key={m}
+                aria-pressed={mode === m}
+                disabled={working || pending}
+                onClick={() => void choose(m)}
+              >
+                <Icon />
+                {m}
+              </button>
+            ))}
           <a
             className="ml-auto"
             aria-label="Export predictions"
@@ -310,7 +546,11 @@ export function VisionScene({
               "data:application/json;charset=utf-8," +
               encodeURIComponent(
                 JSON.stringify(
-                  segmenting ? { normalizedPolygon: mask } : visible,
+                  racing
+                    ? { yolo26n: pair[0], auto: pair[1] }
+                    : segmenting
+                      ? { normalizedPolygon: mask }
+                      : visible,
                   null,
                   2,
                 ),
@@ -320,7 +560,7 @@ export function VisionScene({
             <Download />
           </a>
         </div>
-        <div className="tune" hidden={segmenting}>
+        <div className="tune" hidden={segmenting || racing}>
           <label>
             Confidence{" "}
             <input
@@ -357,16 +597,22 @@ export function VisionScene({
             </>
           )}
           <small role="status">
-            {segmenting
-              ? feedback || "Click an object to trace its outline"
-              : notice ||
-                (mode === "Inspect"
-                  ? "Move over the image to zoom"
-                  : "AI-generated scene · Precomputed results")}
+            {racing
+              ? feedback || "Drag to compare · YOLO26n / Auto"
+              : layers
+                ? "Image · spatial grid · annotations"
+                : segmenting
+                  ? feedback || "Click an object to trace its outline"
+                  : notice ||
+                    (mode === "Inspect"
+                      ? "Move over the image to zoom"
+                      : "AI-generated scene · Precomputed results")}
           </small>
           {preview && !pending && !working && (
             <button
               onClick={() => {
+                compare([]);
+                setMask([]);
                 reset();
                 filter(25);
                 set("Detect");

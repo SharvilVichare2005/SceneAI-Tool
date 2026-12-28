@@ -4,6 +4,11 @@ import { z } from "zod";
 async function account(r: Request) {
   if (r.headers.get("origin") !== new URL(r.url).origin)
     return new Response(null, { status: 403 });
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.SUPABASE_SERVICE_ROLE_KEY
+  )
+    return new Response(null, { status: 503 });
   const db = await server(),
     {
       data: { user },
@@ -53,6 +58,14 @@ async function account(r: Request) {
     (!owner &&
       (await db.from("profiles").select("role").eq("id", user.id).single()).data
         ?.role !== "admin")
+  )
+    return new Response(null, { status: 403 });
+  if (input.data.id === user.id) return new Response(null, { status: 403 });
+  const target = await admin.auth.admin.getUserById(input.data.id);
+  if (
+    !target.data.user?.email_confirmed_at ||
+    target.data.user.email?.toLowerCase() ===
+      process.env.ADMIN_EMAIL?.toLowerCase()
   )
     return new Response(null, { status: 403 });
   const { error } = await admin

@@ -10,7 +10,9 @@ export async function GET(r: Request) {
       ok
         ? url.searchParams.has("reset")
           ? "/profile"
-          : "/"
+          : url.searchParams.get("admin") === "1"
+            ? "/login/admin"
+            : "/"
         : "/login?error=expired",
       url,
     ),

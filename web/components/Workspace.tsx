@@ -24,6 +24,10 @@ const Canvas = dynamic(() => import("./Canvas"), { ssr: false });
 import { type Project, useTeam, TeamList, TeamPanel } from "./Team";
 const models = [
   "yolo26n",
+  "auto",
+  "yoloe",
+  "onnx",
+  "rf",
   "yolo26s",
   "yolo26m",
   "yolo26l",
@@ -49,7 +53,6 @@ function Board() {
   const [tab, openTab] = useState<Tab>("Annotate"),
     [threshold, setThreshold] = useState(0.25),
     [validation, split] = useState(0.2),
-    [approved, onlyApproved] = useState(false),
     [trainModel, setTrainModel] = useState("yolo26n");
   const completed = useQuery({
     queryKey: ["completed"],
@@ -213,10 +216,10 @@ function Board() {
   const [epochs, setEpochs] = useState(3);
   async function train() {
     const labeled = files.filter(
-      (f) => f.boxes.length && (!approved || f.review === "approved"),
+      (f) => f.boxes.length && f.review === "approved",
     );
     if (labeled.length < 2)
-      throw Error("Save labels on two or more images first.");
+      throw Error("Approve at least two labeled images in Review first.");
     if (labeled.length > 100)
       throw Error("A training run supports up to 100 labeled images.");
     const samples = [];
@@ -716,14 +719,10 @@ function Board() {
                                 <option key={n}>{n}</option>
                               ))}
                             </select>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={approved}
-                                onChange={(e) => onlyApproved(e.target.checked)}
-                              />{" "}
-                              Approved only
-                            </label>
+                            <p className="text-xs leading-5">
+                              Only approved labels enter training. Medical, industrial and agricultural use
+                              requires separate domain data and evaluation.
+                            </p>
                             <label>
                               Validation{" "}
                               <select

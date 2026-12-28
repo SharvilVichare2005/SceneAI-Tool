@@ -237,7 +237,7 @@ export default function Review({
         (status === "All" ||
           (status === "Unlabeled" && !file.boxes.length) ||
           (status === "Issues" && issues[i].length) ||
-          (status === "Uncertain" && issues[i].includes("Low confidence")) ||
+          (status === "Uncertain" && file.review !== "approved" && issues[i].some(reason=>reason==="Low confidence"||reason==="Unverified")) ||
           (file.review || "pending") === status.toLowerCase()),
     );
   if (status === "Uncertain")

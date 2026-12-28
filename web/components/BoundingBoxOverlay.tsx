@@ -29,13 +29,18 @@ export function BoundingBoxOverlay({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
+      {boxes.some(b=>b.polygon) && <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
+        {boxes.map((b,i)=>b.polygon && <polygon key={i} points={b.polygon.join(" ")}
+          fill={COLORS[i%COLORS.length]} fillOpacity={.28} stroke={COLORS[i%COLORS.length]}
+          vectorEffect="non-scaling-stroke" strokeWidth={1.5}/>)}
+      </svg>}
       {boxes.map((box, i) => {
         const color = COLORS[i % COLORS.length];
         const isHighlighted = highlightedIndex === i;
 
         // Clean user display label
         let displayLabel = box.label || objectName || `Object #${i + 1}`;
-        if (objectName && objectName.trim() && objectName.toLowerCase() !== "all") {
+        if (!box.label && objectName && objectName.trim() && objectName.toLowerCase() !== "all") {
           displayLabel = objectName.trim();
         }
 

@@ -1,5 +1,5 @@
 import type { Asset, Box } from "./labels";
-import { detect } from "@/services/inferenceApi";
+
 export type Run = {
   id: string;
   project_id: string;
@@ -32,6 +32,17 @@ export async function post<T>(action: string, data: object): Promise<T> {
   if (!response.ok) throw Error(json.error || "Unable to complete request");
   return json;
 }
+async function imageData(src: string): Promise<string> {
+  const response = await fetch(src);
+  if (!response.ok) throw Error("Could not load image");
+  const file = await response.blob();
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result));
+    reader.onerror=()=>reject(Error("Could not read image"));
+    reader.readAsDataURL(file);
+  });
+}
 export async function predictions(
   src: string,
   model: string,
@@ -44,7 +55,10 @@ export async function predictions(
         model: model.slice(4),
         conf: threshold,
       })
-    : await detect(src, prompt, undefined, model);
+    : await post<{objects:Box[]}>("detect", {
+        image_url: src.startsWith("data:") ? src : await imageData(src),
+        object: prompt, model, conf: threshold,
+      });
   return result.objects.filter((b) => (b.confidence ?? 1) >= threshold);
 }
 export function flags(files: Asset[]) {
@@ -71,6 +85,8 @@ export function flags(files: Asset[]) {
       if (q.sharpness < 40) reasons.push("Low detail");
       if (q.brightness < 35 || q.brightness > 225) reasons.push("Exposure");
     }
+    if (f.boxes.some((b) => b.status === "uncertain"))
+      reasons.push("Unverified");
     if (f.boxes.some((b) => (b.confidence ?? 1) < 0.5))
       reasons.push("Low confidence");
     if (

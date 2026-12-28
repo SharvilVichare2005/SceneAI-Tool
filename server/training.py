@@ -1,9 +1,10 @@
 """Bounded single-worker detector training. Never accept filesystem paths or weights from clients."""
 import json
+from hashlib import sha256
 import logging
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Event, RLock
 from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Literal
@@ -81,7 +82,7 @@ def previous():
     history={}
     for path in (root/"history").glob("*/*.json"):
         run=json.loads(path.read_text(encoding="utf8"))
-        if run["status"] in ("queued","running"):
+        if run["status"] in ("queued","running","cancelling"):
             run.update(status="interrupted",error="Server restarted. Start a new run.")
         history.setdefault(path.parent.name,[]).append(run)
     for items in history.values():
@@ -89,27 +90,68 @@ def previous():
     return history
 
 
-def train(job, run, owner):
+active = {}
+state = RLock()
+
+
+def cancel(history, run_id):
+    with state:
+        run = next((r for r in history if r["id"] == run_id), None)
+        if not run:
+            raise HTTPException(404, "Unknown training run")
+        if run["status"] in ("cancelled", "cancelling"):
+            return run
+        if run_id not in active or run["status"] not in ("queued", "running"):
+            raise HTTPException(409, "Run already finished")
+        event, future = active[run_id]
+        event.set()
+        run["status"] = "cancelling"
+        future.cancel()
+        return run
+
+
+def finished(owner, run, event, future):
+    with state:
+        active.pop(run["id"], None)
+        slots.release()
+        if event.is_set() or future.cancelled():
+            run.update(status="cancelled")
+        persist(owner, run)
+
+
+def train(job, run, owner, event):
     from tempfile import TemporaryDirectory
     try:
-        run["status"]="running"
+        def checkpoint(*args):
+            if event.is_set():
+                raise InterruptedError("Training cancelled")
+        with state:
+            checkpoint()
+            run["status"]="running"
         from ultralytics import YOLO
         with TemporaryDirectory() as temp:
             config=prepare(job,Path(temp))
+            checkpoint()
             model=YOLO(job.model+".pt")
+            checkpoint()
+            for hook in ("on_train_batch_start","on_val_batch_start","on_train_epoch_start"):
+                model.add_callback(hook,checkpoint)
             def progress(trainer):
                 run["epoch"]=trainer.epoch+1
             model.add_callback("on_train_epoch_end",progress)
             model.train(data=str(config),project=str(root),name=run["id"],epochs=job.epochs,
                         batch=job.batch_size,imgsz=job.image_size,device=job.device,lr0=job.learning_rate,
                         optimizer="AdamW",workers=0,amp=False,plots=False,verbose=False)
-            run.update(status="completed",map50=float(model.metrics.box.map50))
+            with state:
+                checkpoint()
+                run.update(status="completed",map50=float(model.metrics.box.map50),
+                           map50_95=float(model.metrics.box.map))
+    except InterruptedError:
+        run.update(status="cancelled" if event.is_set() else "failed")
     except Exception:
         logging.exception("Training failed for %s",run["id"])
         run.update(status="failed",error="Check image data, installed weights and server logs.")
-    finally:
-        slots.release()
-        persist(owner,run)
+
 
 
 def enqueue(job, history, owner):
@@ -117,7 +159,21 @@ def enqueue(job, history, owner):
         raise HTTPException(429,"Training queue full")
     run=dict(id=uuid4().hex,project_id=job.project_id,model=job.model,epochs=job.epochs,
              epoch=0,status="queued",images=len(job.samples),validation=job.validation,batch=job.batch_size,resolution=job.image_size,created_at=datetime.now(timezone.utc).isoformat())
-    history.insert(0,run)
-    persist(owner,run)
-    pool.submit(train,job,run,owner)
+    # Preserve the exact ordered manifest digest without saving raw images.
+    digest = sha256()
+    for sample in job.samples:
+        digest.update(sha256(sample.model_dump_json().encode()).digest())
+    run.update(data_sha256=digest.hexdigest(), settings=job.model_dump(exclude={"samples"}),
+               classes=sorted({box.label for sample in job.samples for box in sample.boxes}))
+    event = Event()
+    with state:
+        try:
+            persist(owner,run)
+            future = pool.submit(train, job, run, owner, event)
+        except Exception:
+            slots.release()
+            raise
+        history.insert(0,run)
+        active[run["id"]] = event, future
+        future.add_done_callback(lambda f: finished(owner,run,event,f))
     return run

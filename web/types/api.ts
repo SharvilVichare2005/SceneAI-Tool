@@ -2,6 +2,9 @@
 // so the frontend overlay + analysis logic ports cleanly.
 
 export interface Region {
+  polygon?: number[];
+  sources?: string[];
+  status?: "confirmed" | "uncertain";
   x_min: number;
   y_min: number;
   x_max: number;

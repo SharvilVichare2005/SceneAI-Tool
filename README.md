@@ -1,5 +1,40 @@
 # SceneAI Studio
 
+A computer vision workspace for annotation, segmentation, dataset review and model training.
+
+## Admin portal
+
+On the [local sign-in page](http://127.0.0.1:3000/login), choose **Are you an admin? Open admin portal** or go directly to [admin sign-in](http://127.0.0.1:3000/login/admin). Set `ADMIN_EMAIL` on the server. Register that email through regular sign-up and verify it before opening the portal. Local and hosted accounts are separate. The portal lists members, supports role changes and protects the owner account. Local mail previews are for development on a trusted PC only.
+
+Google OAuth uses Supabase in hosted mode. Local mode disables the Google button. Allow the site's `/auth/callback`, `/auth/callback?admin=1` and `/auth/callback?reset=1` URLs in Supabase. Configure Google's provider credentials in Supabase and use the Supabase callback URL in Google Cloud.
+
+## Service layout
+
+| Service | Responsibilities | Configuration |
+| --- | --- | --- |
+| Web | Next.js, collaboration and authenticated proxy | `Dockerfile.web`, `railway.web.toml`, health at `/api/health` |
+| Data | Supabase Auth, Postgres and private image storage | [Fresh project SQL](supabase_schema.sql) |
+| Inference | Detection, SAM 3, OCR and evaluation | `INTERNAL_AI_BACKEND_URL` |
+| Training | Jobs, cancellation, weights and checkpoint prediction | `INTERNAL_TRAINING_BACKEND_URL`, defaults to inference |
+
+Build the web image from the repository root with the two public Supabase build arguments from [web/.env.example](web/.env.example). Set them again at runtime with the server-only variables. Provide persistent writable storage for `SCENE_TEAM_DIR`. Keep provider keys and model files out of Git. The optional provider integrations need a random 32-byte base64 `CLOUD_KEY_SECRET`.
+
+Run the Python services from `server` with the same `SUPABASE_URL` and respective `SCENE_SERVICE_ROLE` values `inference` and `training`. Use private networking or trusted HTTPS endpoints. Both expose `/health`. Keep one training worker with persistent storage for `runs/scene`. The default `all` role retains single-server operation. The root Dockerfile bundles the web and CPU API. GPU models require a CUDA host with separately installed weights. A hosted service cannot reach your PC through its own localhost.
+
+## Verification
+
+Run `python -m pytest -q` in `server`. In `web`, run `npm test`, `npm run build` and then `node scripts/test-admin.mjs` with local mode enabled. The admin check uses a temporary SQLite database, local email previews and Chrome. It covers redirects, password login, role changes and protected accounts.
+
+## Vision tools
+
+See the [server setup](server/README.md) for open-vocabulary detection, RF-DETR, PaddleOCR, Qwen3.5, CUDA, queue cancellation, training and ONNX export. Review [benchmark results](server/benchmark/README.md) before choosing a model or threshold.
+
+For approved SAM 3 accounts, run `python install_sam3.py` in the server environment. The installer checks the upstream SHA-256 before enabling the model. The local RTX 4050 test produced one bus mask and four person masks on the Ultralytics sample image.
+
+![SceneAI analysis workspace](images/observatory-layers.png)
+
+[Mobile preview](images/observatory-mobile.png) | [Evaluation](images/evaluation.png)
+
 [Team collaboration and Railway deployment](docs/cloud.md) · Use Node 24 for the SQLite collaboration service.
 
 

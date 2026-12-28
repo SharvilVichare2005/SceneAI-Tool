@@ -46,7 +46,7 @@ def boxes(image, prompt, conf, name):
             if not classes:
                 raise ValueError("Enter a text prompt")
             detector.set_classes(classes)
-        result = detector(image, conf=conf)[0]
+        result = detector(image, conf=conf, device="cpu")[0]
         return [dict(zip(("x_min","y_min","x_max","y_max"), b.xyxyn[0].tolist()),
                      label=result.names[int(b.cls.item())], confidence=b.conf.item())
                 for b in result.boxes if name == "world" or not classes or
@@ -56,5 +56,5 @@ def boxes(image, prompt, conf, name):
 def mask(image, x, y):
     with lock:
         h, w = image.shape[:2]
-        result = load("sam2")(image, points=[[x*(w-1), y*(h-1)]], labels=[1])[0]
+        result = load("sam2")(image, points=[[x*(w-1), y*(h-1)]], labels=[1], device="cpu")[0]
         return result.masks.xy[0].tolist() if result.masks is not None and len(result.masks) else []

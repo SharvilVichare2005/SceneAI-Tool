@@ -1,0 +1,6 @@
+# Optional local vision tools, in addition to requirements.txt
+onnx==1.24.0
+onnxruntime==1.32.0
+ijson==3.6.0
+ftfy==6.3.1
+clip @ https://github.com/ultralytics/CLIP/archive/f9e0179f6b99fc3e7fa4914e008b5ddb62c8c5f9.zip

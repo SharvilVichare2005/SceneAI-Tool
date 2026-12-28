@@ -22,8 +22,7 @@ async function bearer(request: NextRequest) {
 }
 import { NextRequest, NextResponse } from "next/server";
 
-const INTERNAL_BACKEND_URL =
-  process.env.INTERNAL_AI_BACKEND_URL || "http://127.0.0.1:8000";
+import { backend } from "@/lib/backend";
 
 // Allowlist of secure endpoints permitted to be proxied
 const PERMITTED_ACTIONS = new Set([
@@ -68,7 +67,7 @@ export async function GET(
   }
 
   try {
-    const targetUrl = `${INTERNAL_BACKEND_URL}/${action}`;
+    const targetUrl = backend(action) + "/" + action;
     const response = await fetch(targetUrl, {
       method: "GET",
       headers: {
@@ -169,7 +168,7 @@ export async function POST(
         body.model = "blip";
       }
     }
-    const targetUrl = `${INTERNAL_BACKEND_URL}/${action}`;
+    const targetUrl = backend(action) + "/" + action;
 
     const response = await fetch(targetUrl, {
       method: "POST",

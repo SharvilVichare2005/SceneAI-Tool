@@ -27,6 +27,7 @@ export function accounts() {
  PRAGMA journal_mode=WAL;
  PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,verified INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS admins(uid TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid TEXT REFERENCES users(id),expires INTEGER);
  CREATE TABLE IF NOT EXISTS challenges(uid TEXT PRIMARY KEY REFERENCES users(id),purpose TEXT,link TEXT UNIQUE,code TEXT,sent INTEGER,attempts INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY,expires INTEGER,hits INTEGER);
@@ -127,4 +128,15 @@ export function register(email: string, password: string) {
   db.prepare(
     "INSERT INTO users(id,email,password) VALUES(?,?,?) ON CONFLICT(email) DO NOTHING",
   ).run(randomUUID(), email, password);
+}
+
+export function localOwner(email: string) {
+  return email.toLowerCase() === process.env.ADMIN_EMAIL?.trim().toLowerCase();
+}
+export function localAdmin(u: Pick<Account, "id" | "email" | "verified">) {
+  return Boolean(
+    u.verified &&
+    (localOwner(u.email) ||
+      accounts().prepare("SELECT 1 FROM admins WHERE uid=?").get(u.id)),
+  );
 }

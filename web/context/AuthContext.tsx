@@ -28,6 +28,7 @@ export type AppUser = {
   email: string;
   name: string;
   role: UserRole;
+  owner?: boolean;
   avatarUrl?: string;
   createdAt?: string;
 };
@@ -140,7 +141,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data.subscription.unsubscribe();
     };
   }, [configured]);
-  const redirect = () => location.origin + "/auth/callback";
+  const redirect = () =>
+    location.origin +
+    "/auth/callback" +
+    (location.pathname === "/login/admin" ? "?admin=1" : "");
   return (
     <AuthContext.Provider
       value={{
@@ -193,6 +197,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           check(await auth().signOut({ scope: "local" }));
         },
         async updateUserRole(id, role) {
+          if (localMode) {
+            await localAuth({ op: "role", id, role });
+            return;
+          }
           const r = await fetch("/api/account", {
             method: "PATCH",
             body: JSON.stringify({ id, role }),
@@ -200,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!r.ok) throw Error("Role update failed");
         },
         async fetchAllUsers() {
+          if (localMode) return (await localAuth({ op: "members" })).users;
           const { data, error } = await getSupabase()
             .from("profiles")
             .select("*");
@@ -225,7 +234,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     router = useRouter(),
     { user, ready } = useAuth();
   const open =
-    ["/login", "/"].includes(path) || (localMode && localRoutes.includes(path));
+    ["/login", "/login/admin", "/"].includes(path) ||
+    (localMode && localRoutes.includes(path));
   useEffect(() => {
     if (ready && !user && !open) router.replace("/login");
     if (user && path === "/login") router.replace("/");

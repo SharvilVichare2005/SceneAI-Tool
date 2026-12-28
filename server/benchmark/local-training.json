@@ -1,0 +1,21 @@
+{
+  "counts": {
+    "train": 96,
+    "val": 16,
+    "test": 16
+  },
+  "data_sha256": "de41cd32b6f28bb790a5fcf209a439154502d0615c44ad967628ab8b17183370",
+  "epochs": 3,
+  "seed": 42,
+  "weights_sha256": "0483b8cc42da7ea8ba8997d2dabb0a1edf56e63e7908b1ef64b1944e3a7d5aed",
+  "baseline": {
+    "map50": 0.74793742408802,
+    "map50_95": 0.5694275285475738
+  },
+  "candidate": {
+    "map50": 0.5595717700907908,
+    "map50_95": 0.3703832358090236
+  },
+  "promoted": false,
+  "improved": false
+}

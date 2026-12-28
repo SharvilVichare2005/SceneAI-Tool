@@ -1,0 +1,95 @@
+{
+  "suite": "v1",
+  "model": "yolo26n.pt",
+  "device": "cpu",
+  "requested_conf": 0.15,
+  "packages": {
+    "ultralytics": "8.4.244",
+    "torch": "2.13.0",
+    "numpy": "2.5.1",
+    "opencv-python": "4.10.0.84"
+  },
+  "mAP50": 0.5541155444448098,
+  "mAP50_95": 0.41210338960678583,
+  "median_ms": 361.155,
+  "classes": {
+    "person": {
+      "truth": 34,
+      "predictions": 49,
+      "tp": 28,
+      "precision": 0.5714285714285714,
+      "recall": 0.8235294117647058,
+      "f1": 0.6746987951807228,
+      "ap50": 0.5438746532460554,
+      "ap50_95": 0.38850428039226104
+    },
+    "bus": {
+      "truth": 8,
+      "predictions": 18,
+      "tp": 6,
+      "precision": 0.3333333333333333,
+      "recall": 0.75,
+      "f1": 0.46153846153846156,
+      "ap50": 0.5643564356435643,
+      "ap50_95": 0.4357024988213107
+    }
+  },
+  "cases": {
+    "street": {
+      "query": "",
+      "truth": 5,
+      "predictions": 11,
+      "tp50": 5,
+      "latency_ms": 379.46
+    },
+    "low_light": {
+      "query": "",
+      "truth": 5,
+      "predictions": 12,
+      "tp50": 5,
+      "latency_ms": 347.21
+    },
+    "blur": {
+      "query": "",
+      "truth": 5,
+      "predictions": 3,
+      "tp50": 2,
+      "latency_ms": 368.89
+    },
+    "small": {
+      "query": "",
+      "truth": 5,
+      "predictions": 2,
+      "tp50": 1,
+      "latency_ms": 353.42
+    },
+    "crowd": {
+      "query": "",
+      "truth": 20,
+      "predictions": 33,
+      "tp50": 20,
+      "latency_ms": 7567.56
+    },
+    "sideline": {
+      "query": "",
+      "truth": 2,
+      "predictions": 6,
+      "tp50": 1,
+      "latency_ms": 371.27
+    },
+    "absent_bus": {
+      "query": "bus",
+      "truth": 0,
+      "predictions": 0,
+      "tp50": 0,
+      "latency_ms": 310.68
+    },
+    "absent_person": {
+      "query": "person",
+      "truth": 0,
+      "predictions": 0,
+      "tp50": 0,
+      "latency_ms": 232.4
+    }
+  }
+}

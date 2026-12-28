@@ -1,3 +1,4 @@
+import { backend } from "@/lib/backend";
 import { NextRequest } from "next/server";
 import { server } from "@/lib/server";
 import { localMode } from "@/lib/local";
@@ -26,6 +27,7 @@ async function training(r: NextRequest) {
   const id = r.nextUrl.searchParams.get("id");
   if (id && !/^[0-9a-f]{32}$/.test(id))
     return new Response(null, { status: 400 });
+  const cancel = r.method === "POST" && !!id;
   const body = r.method === "POST" ? await r.text() : undefined;
   if (body && body.length > 14500000)
     return Response.json(
@@ -33,17 +35,18 @@ async function training(r: NextRequest) {
       { status: 413 },
     );
   const result = await fetch(
-    (process.env.INTERNAL_AI_BACKEND_URL || "http://127.0.0.1:8000") +
+    backend("training") +
       "/api/training/runs" +
-      (id ? "/" + id + "/weights" : ""),
+      (id ? "/" + id + (cancel ? "/cancel" : "/weights") : ""),
     { method: r.method, headers, body, cache: "no-store" },
   );
   return new Response(result.body, {
     status: result.status,
     headers: {
-      "Content-Type": id ? "application/octet-stream" : "application/json",
+      "Content-Type":
+        id && !cancel ? "application/octet-stream" : "application/json",
       "Cache-Control": "no-store",
-      ...(id
+      ...(id && !cancel
         ? { "Content-Disposition": "attachment; filename=" + id + ".pt" }
         : {}),
     },

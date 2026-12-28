@@ -8,4 +8,4 @@ WORKDIR /home/scene
 COPY --chown=scene *.py ./
 USER scene
 EXPOSE 8000
-CMD ["python","-m","uvicorn","main:app","--host","0.0.0.0","--port","8000"]
+CMD ["sh","-ec","test -n \"$SUPABASE_URL\" && exec python -m uvicorn main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]

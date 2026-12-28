@@ -4,6 +4,8 @@ import { previewMode } from "@/lib/verificationMail";
 import { localMode } from "@/lib/local";
 import {
   accounts,
+  localAdmin,
+  localOwner,
   allowed,
   deliver,
   digest,
@@ -25,10 +27,12 @@ const account = (u: Account) => ({
   id: u.id,
   email: u.email,
   name: u.email.split("@")[0],
-  role: "user",
+  role: localAdmin(u) ? "admin" : "user",
 });
 const schema = z.object({
   op: z.enum([
+    "members",
+    "role",
     "session",
     "logout",
     "login",
@@ -54,6 +58,7 @@ const schema = z.object({
   action: z.enum(["get", "list", "put"]).optional(),
   id: z.string().max(300).optional(),
   value: z.unknown().optional(),
+  role: z.enum(["admin", "user"]).optional(),
   uid: z.string().optional(),
 });
 export async function POST(r: NextRequest) {
@@ -88,6 +93,35 @@ export async function POST(r: NextRequest) {
     .get(hash, now) as Account | undefined;
   if (op === "session")
     return reply({ user: current ? account(current) : null });
+  if (op === "members" || op === "role") {
+    if (!current || !localAdmin(current))
+      return fail("Admin access required", 403);
+    if (op === "members") {
+      const users = db
+        .prepare(
+          "SELECT id,email,verified FROM users WHERE verified=1 ORDER BY email",
+        )
+        .all();
+      return reply({
+        users: users.map((u) => ({
+          ...account(u as Account),
+          owner: localOwner(String(u.email)),
+        })),
+      });
+    }
+    const target = db
+      .prepare("SELECT id,email FROM users WHERE id=? AND verified=1")
+      .get(id || "");
+    if (!target || !parsed.data.role || !id) return fail("Invalid member");
+    if (id === current.id || localOwner(String(target.email)))
+      return fail("Protected account", 403);
+    db.prepare(
+      parsed.data.role === "admin"
+        ? "INSERT OR IGNORE INTO admins(uid) VALUES(?)"
+        : "DELETE FROM admins WHERE uid=?",
+    ).run(id);
+    return reply({ ok: true });
+  }
   if (op === "logout") {
     db.prepare("DELETE FROM sessions WHERE hash=?").run(hash);
     const res = reply({ user: null });
@@ -180,7 +214,7 @@ export async function POST(r: NextRequest) {
         "UPDATE users SET verified=1,password=coalesce(?,password) WHERE id=?",
       ).run(next, user.id);
       if (next) db.prepare("DELETE FROM sessions WHERE uid=?").run(user.id);
-      const res = login(user);
+      const res = login({ ...user, verified: 1 });
       db.exec("COMMIT");
       return res;
     } catch (e) {

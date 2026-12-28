@@ -23,6 +23,26 @@ import threading
 
 import numpy as np
 
+from collections import OrderedDict
+from matching import matches, parse, score_color_crop, merge
+
+
+class LockedModel:
+    def __init__(self, model):
+        self.model = model
+        self.lock = threading.Lock()
+
+    @property
+    def names(self):
+        with self.lock:
+            return self.model.names
+
+    def __call__(self, *args, **kwargs):
+        with self.lock:
+            kwargs.setdefault("device", "cpu")
+            return self.model(*args, **kwargs)
+
+
 DETECT_MODELS = [
     "yolov8n",
     "yolov8s",
@@ -44,39 +64,38 @@ class ModelManager:
         self._detect_model = os.environ.get("YOLO_MODEL", "yolov8s").strip().lower()
         if self._detect_model not in DETECT_MODELS:
             self._detect_model = "yolov8s"
-        self._detect = None
-        self._detect_name = None
-        self._seg = None
-        self._seg_name = None
+        self._cache = OrderedDict()
         self._cap_proc = None
         self._cap_model = None
         self._vqa_proc = None
         self._vqa_model = None
 
     # -- loaders ------------------------------------------------------------
-    def _load_detect(self):
-        if self._detect is None or self._detect_name != self._detect_model:
-            with self._lock:
-                if self._detect is None or self._detect_name != self._detect_model:
-                    from ultralytics import YOLO
+    def _load(self, requested, suffix):
+        with self._lock:
+            key = str(requested or "").strip().lower()
+            name = (key if key in DETECT_MODELS else self._detect_model) + suffix
+            if key == "onnx" and not suffix:
+                name = "exports/yolo26n"
+            if name not in self._cache:
+                from ultralytics import YOLO
+                path = name + (".onnx" if os.path.isfile(name + ".onnx") else ".pt")
+                if key == "onnx" and not suffix:
+                    if not os.path.isfile(name + ".onnx"):
+                        raise FileNotFoundError("ONNX export not installed")
+                    self._cache[name] = LockedModel(YOLO(path, task="detect"))
+                else:
+                    self._cache[name] = LockedModel(YOLO(path))
+                if len(self._cache) > 3:
+                    self._cache.popitem(last=False)
+            self._cache.move_to_end(name)
+            return self._cache[name]
 
-                    name = self._detect_model
-                    print(f"[models] loading {name} (detect) ...")
-                    self._detect = YOLO(f"{name}.onnx" if os.path.isfile(f"{name}.onnx") else f"{name}.pt")
-                    self._detect_name = name
-        return self._detect
+    def _load_detect(self, model=None):
+        return self._load(model, "")
 
-    def _load_seg(self):
-        if self._seg is None or self._seg_name != self._seg_model:
-            with self._lock:
-                if self._seg is None or self._seg_name != self._seg_model:
-                    from ultralytics import YOLO
-
-                    name = self._seg_model
-                    print(f"[models] loading {name} (segment) ...")
-                    self._seg = YOLO(f"{name}.onnx" if os.path.isfile(f"{name}.onnx") else f"{name}.pt")
-                    self._seg_name = name
-        return self._seg
+    def _load_seg(self, model=None):
+        return self._load(model, "-seg")
 
     def _load_caption(self):
         if self._cap_model is None:
@@ -124,13 +143,6 @@ class ModelManager:
         if model != self._detect_model:
             with self._lock:
                 self._detect_model = model
-                self._detect = None
-                self._detect_name = None
-                self._seg = None
-                self._seg_name = None
-            print(
-                f"[models] switched to {model} (detect) / {model}-seg (segment)"
-            )
         return self.model_info()
 
     def model_info(self):
@@ -145,50 +157,13 @@ class ModelManager:
         return self._load_detect().names
 
     def detect(self, img_np, class_name="", conf=0.15, model=None):
-        """
-        Return normalized Region dicts (+ label + confidence).
-        Supports:
-          - Multi-scale high-res inference (imgsz=1280) + SAHI overlapping tiles for small/distant objects (e.g. horses in shadows/fences)
-          - Adaptive thresholding for specific search queries
-          - Freeform descriptive search query (e.g., "horse", "car", "soccer player", "team logo")
-        """
-        import cv2
-
-        if model and str(model).strip().lower() in DETECT_MODELS:
-            self.set_model(model)
-        d = self._load_detect()
+        """Detect on the full image and overlapping tiles at the requested threshold."""
+        d = self._load_detect(model)
         H, W = img_np.shape[:2]
-        query = str(class_name).strip().lower() if class_name is not None else ""
-        match_all = query in ("", "all", "everything", "any")
-
-        # Use robust confidence threshold (>= 0.20 for cars, vehicles, people) to prevent false background artifacts
-        if any(w in query for w in ["horse", "wildlife", "animal"]):
-            active_conf = 0.08
-        else:
-            active_conf = max(0.20, conf)
-
-        # Semantic query synonyms map
-        synonyms_map = {
-            "horse": ["pony", "colt", "mare", "stallion", "steed", "equine", "foal", "animal"],
-            "cow": ["cattle", "bull", "calf", "bovine", "ox", "animal"],
-            "sheep": ["lamb", "ram", "ewe", "goat", "animal"],
-            "dog": ["puppy", "hound", "canine", "animal"],
-            "cat": ["kitten", "feline", "kitty", "animal"],
-            "bird": ["avian", "eagle", "hawk", "crow", "sparrow", "pigeon"],
-            "person": ["player", "man", "woman", "guy", "human", "footballer", "athlete", "boy", "girl", "soccer player", "sportsman", "referee", "keeper", "actor"],
-            "car": ["vehicle", "automobile", "auto", "sedan", "suv", "cab", "taxi"],
-            "sports ball": ["ball", "soccer ball", "football", "basketball", "tennis ball"],
-            "cell phone": ["phone", "mobile", "smartphone", "iphone", "telephone"],
-            "potted plant": ["plant", "flower", "tree", "flora"],
-            "dining table": ["table", "desk"],
-            "couch": ["sofa", "lounge"],
-            "motorcycle": ["bike", "motorbike"],
-            "bicycle": ["cycle", "bike"],
-            "airplane": ["plane", "aeroplane", "jet", "aircraft"],
-        }
+        query, color = parse(class_name)
 
         # 1. Full Image High-Res Inference (imgsz=1280)
-        res = d(img_np, conf=active_conf, imgsz=1280 if (W >= 800 or H >= 800) else 640, verbose=False)[0]
+        res = d(img_np, conf=conf, imgsz=1280 if (W >= 800 or H >= 800) else 640, verbose=False)[0]
         names = d.names
 
         base_detections = []
@@ -217,7 +192,7 @@ class ModelManager:
             ]
             for ox, oy in tiles:
                 tile_np = img_np[oy:oy+crop_h, ox:ox+crop_w]
-                tile_res = d(tile_np, conf=active_conf, imgsz=640, verbose=False)[0]
+                tile_res = d(tile_np, conf=conf, imgsz=640, verbose=False)[0]
                 for i, cls in enumerate(tile_res.boxes.cls.tolist()):
                     raw_name = names[int(cls)]
                     tx1, ty1, tx2, ty2 = tile_res.boxes.xyxy[i].tolist()
@@ -227,129 +202,32 @@ class ModelManager:
                     gy2 = max(0.0, min(1.0, (oy + ty2) / H))
                     tconf = round(float(tile_res.boxes.conf[i].item()), 3)
 
-                    # Check IoU duplicate
-                    is_dup = False
-                    for eb in base_detections:
-                        if eb["label"] == raw_name:
-                            ix1 = max(gx1, eb["x_min"])
-                            iy1 = max(gy1, eb["y_min"])
-                            ix2 = min(gx2, eb["x_max"])
-                            iy2 = min(gy2, eb["y_max"])
-                            iw = max(0, ix2 - ix1)
-                            ih = max(0, iy2 - iy1)
-                            inter = iw * ih
-                            area1 = (gx2 - gx1) * (gy2 - gy1)
-                            area2 = (eb["x_max"] - eb["x_min"]) * (eb["y_max"] - eb["y_min"])
-                            union = area1 + area2 - inter
-                            iou = inter / union if union > 0 else 0
-                            if iou > 0.40:
-                                is_dup = True
-                                if tconf > eb["confidence"]:
-                                    eb["confidence"] = tconf
-                                break
-                    if not is_dup:
-                        base_detections.append({
-                            "x_min": gx1,
-                            "y_min": gy1,
-                            "x_max": gx2,
-                            "y_max": gy2,
-                            "label": raw_name,
-                            "confidence": tconf,
-                        })
+                    cut = ((ox > 0 and tx1 <= 3) or (oy > 0 and ty1 <= 3)
+                           or (ox + crop_w < W and tx2 >= crop_w - 3)
+                           or (oy + crop_h < H and ty2 >= crop_h - 3))
+                    base_detections.append({
+                        "_cut": cut,
+                        "x_min": gx1,
+                        "y_min": gy1,
+                        "x_max": gx2,
+                        "y_max": gy2,
+                        "label": raw_name,
+                        "confidence": tconf,
+                    })
 
         out = []
-
-        # 2. Standard YOLO + Synonyms Matching
-        for b in base_detections:
-            raw_name = b["label"]
-            raw_lower = raw_name.lower()
-
-            is_match = False
-            if match_all:
-                is_match = True
-            elif raw_lower == query or query in raw_lower or raw_lower in query:
-                is_match = True
-            else:
-                for base_cls, syns in synonyms_map.items():
-                    if raw_lower == base_cls and (any(s in query for s in syns) or any(query in s for s in syns)):
-                        is_match = True
-                        break
-                    if query == base_cls and any(s in raw_lower for s in syns):
-                        is_match = True
-                        break
-
-            if is_match:
-                display_label = raw_name
-                if query and query not in ("", "all"):
-                    display_label = f"{raw_name} ({query})"
-                out.append({
-                    "x_min": b["x_min"],
-                    "y_min": b["y_min"],
-                    "x_max": b["x_max"],
-                    "y_max": b["y_max"],
-                    "label": display_label,
-                    "confidence": b["confidence"],
-                })
-
-        # Color Attribute Filter for specific queries (e.g. "yellow car", "blue car", "red car")
-        colors = ["yellow", "gold", "blue", "cyan", "red", "green", "white", "black", "silver", "dark", "purple", "violet", "orange"]
-        target_color = next((c for c in colors if c in query), None)
-
-        def score_color_crop(crop_bgr, color_name):
-            if crop_bgr is None or crop_bgr.size == 0:
-                return 0.0
-            hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
-            cn = color_name.lower()
-            if "yellow" in cn or "gold" in cn:
-                mask = cv2.inRange(hsv, (17, 65, 65), (37, 255, 255))
-            elif "blue" in cn or "cyan" in cn:
-                mask = cv2.inRange(hsv, (95, 55, 55), (135, 255, 255))
-            elif "red" in cn:
-                m1 = cv2.inRange(hsv, (0, 65, 65), (10, 255, 255))
-                m2 = cv2.inRange(hsv, (170, 65, 65), (180, 255, 255))
-                mask = cv2.bitwise_or(m1, m2)
-            elif "green" in cn:
-                mask = cv2.inRange(hsv, (40, 55, 55), (85, 255, 255))
-            elif "white" in cn or "silver" in cn or "light" in cn:
-                mask = cv2.inRange(hsv, (0, 0, 180), (180, 40, 255))
-            elif "black" in cn or "dark" in cn:
-                mask = cv2.inRange(hsv, (0, 0, 0), (180, 255, 50))
-            elif "purple" in cn or "violet" in cn:
-                mask = cv2.inRange(hsv, (125, 50, 50), (160, 255, 255))
-            elif "orange" in cn:
-                mask = cv2.inRange(hsv, (10, 70, 70), (20, 255, 255))
-            else:
-                return 0.0
-            return float(np.sum(mask > 0) / mask.size)
-
-        if target_color and out:
-            scored_matches = []
-            for b in out:
-                ix1 = int(b["x_min"] * W)
-                iy1 = int(b["y_min"] * H)
-                ix2 = int(b["x_max"] * W)
-                iy2 = int(b["y_max"] * H)
-                crop = img_np[max(0, iy1):min(H, iy2), max(0, ix1):min(W, ix2)]
-                c_sc = score_color_crop(crop, target_color)
-                b_scored = dict(b)
-                b_scored["color_score"] = c_sc
-                scored_matches.append(b_scored)
-
-            # Sort by color score descending
-            scored_matches.sort(key=lambda x: x["color_score"], reverse=True)
-            top_score = scored_matches[0]["color_score"] if scored_matches else 0.0
-
-            if top_score >= 0.12:
-                # Keep only true color matches (objects that have at least 65% of the top color score)
-                strong_matches = [b for b in scored_matches if b["color_score"] >= max(0.12, top_score * 0.65)]
-                return strong_matches, (W, H)
-            elif top_score > 0.04:
-                # Return the single best color matching object
-                return [scored_matches[0]], (W, H)
-            else:
-                # If no car matches the requested color, return top 1 closest candidate
-                return [scored_matches[0]], (W, H)
-
+        for box in merge(base_detections):
+            if not matches(box["label"], query):
+                continue
+            if color:
+                crop = img_np[int(box["y_min"]*H):int(box["y_max"]*H),
+                              int(box["x_min"]*W):int(box["x_max"]*W)]
+                box["color_score"] = score_color_crop(crop, color)
+                if box["color_score"] < .12:
+                    continue
+            if query and query != "all":
+                box["label"] += f" ({class_name.strip().lower()})"
+            out.append(box)
         return out, (W, H)
 
     def points(self, img_np, class_name="", conf=0.15, model=None):
@@ -367,119 +245,29 @@ class ModelManager:
 
     def segment(self, img_np, class_name, conf=0.15, model=None):
         """Return (polygon_px, bbox_px, (W,H)) for the best matching instance with color-attribute awareness."""
-        import cv2
-
-        if model and str(model).strip().lower() in DETECT_MODELS:
-            self.set_model(model)
-        d = self._load_seg()
+        d = self._load_seg(model)
+        query, target_color = parse(class_name)
         res = d(img_np, conf=conf, verbose=False)[0]
         H, W = img_np.shape[:2]
 
-        query = str(class_name).strip().lower() if class_name is not None else ""
-        match_all = query in ("", "all", "everything", "any")
-
-        # Color keywords extraction
-        colors = ["yellow", "blue", "red", "green", "white", "black", "silver", "dark", "purple", "violet", "orange", "gold"]
-        target_color = next((c for c in colors if c in query), None)
-
-        def score_color(crop_bgr, color_name):
-            if crop_bgr is None or crop_bgr.size == 0:
-                return 0.0
-            hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
-            cn = color_name.lower()
-            if "yellow" in cn or "gold" in cn:
-                mask = cv2.inRange(hsv, (15, 45, 45), (38, 255, 255))
-            elif "blue" in cn or "cyan" in cn:
-                mask = cv2.inRange(hsv, (90, 40, 40), (135, 255, 255))
-            elif "red" in cn:
-                m1 = cv2.inRange(hsv, (0, 50, 50), (10, 255, 255))
-                m2 = cv2.inRange(hsv, (170, 50, 50), (180, 255, 255))
-                mask = cv2.bitwise_or(m1, m2)
-            elif "green" in cn:
-                mask = cv2.inRange(hsv, (38, 40, 40), (85, 255, 255))
-            elif "white" in cn or "silver" in cn or "light" in cn:
-                mask = cv2.inRange(hsv, (0, 0, 160), (180, 50, 255))
-            elif "black" in cn or "dark" in cn:
-                mask = cv2.inRange(hsv, (0, 0, 0), (180, 255, 65))
-            elif "purple" in cn or "violet" in cn:
-                mask = cv2.inRange(hsv, (125, 40, 40), (160, 255, 255))
-            elif "orange" in cn:
-                mask = cv2.inRange(hsv, (10, 60, 60), (22, 255, 255))
-            else:
-                return 0.0
-            return float(np.sum(mask > 0) / mask.size)
-
-        # Semantic query synonyms map
-        synonyms_map = {
-            "horse": ["pony", "colt", "mare", "stallion", "steed", "equine", "foal", "animal"],
-            "cow": ["cattle", "bull", "calf", "bovine", "ox", "animal"],
-            "sheep": ["lamb", "ram", "ewe", "goat", "animal"],
-            "dog": ["puppy", "hound", "canine", "animal"],
-            "cat": ["kitten", "feline", "kitty", "animal"],
-            "bird": ["avian", "eagle", "hawk", "crow", "sparrow", "pigeon"],
-            "person": ["player", "man", "woman", "guy", "human", "footballer", "athlete", "boy", "girl", "soccer player", "sportsman", "referee", "keeper", "actor"],
-            "car": ["vehicle", "automobile", "auto", "sedan", "suv", "cab", "taxi", "yellow car", "blue car", "red car", "white car", "black car"],
-            "truck": ["lorry", "van", "pickup", "trailer"],
-            "bus": ["transit", "coach"],
-            "sports ball": ["ball", "soccer ball", "football", "basketball", "tennis ball"],
-            "cell phone": ["phone", "mobile", "smartphone", "iphone", "telephone"],
-            "potted plant": ["plant", "flower", "tree", "flora"],
-            "dining table": ["table", "desk"],
-            "couch": ["sofa", "lounge"],
-            "motorcycle": ["bike", "motorbike"],
-            "bicycle": ["cycle", "bike"],
-            "airplane": ["plane", "aeroplane", "jet", "aircraft"],
-        }
-
-        if res.masks is None or len(res.masks) == 0:
-            # Fallback to detect box bounding polygon if no mask available
-            boxes, _ = self.detect(img_np, class_name, conf, model=model)
-            if boxes:
-                b = boxes[0]
-                bx1 = b["x_min"] * W
-                by1 = b["y_min"] * H
-                bx2 = b["x_max"] * W
-                by2 = b["y_max"] * H
-                poly = np.array([
-                    [bx1, by1],
-                    [bx2, by1],
-                    [bx2, by2],
-                    [bx1, by2],
-                ], dtype=np.float32)
-                return (poly, (bx1, by1, bx2, by2)), (W, H)
+        if res.masks is None or not len(res.masks):
             return None
-
         names = d.names
         candidates = []
 
         for i, cls in enumerate(res.boxes.cls.tolist()):
             raw_name = names[int(cls)]
-            raw_lower = raw_name.lower()
-
-            is_match = False
-            if match_all:
-                is_match = True
-            elif raw_lower == query or query in raw_lower or raw_lower in query:
-                is_match = True
-            else:
-                for base_cls, syns in synonyms_map.items():
-                    if raw_lower == base_cls and (any(s in query for s in syns) or any(query in s for s in syns)):
-                        is_match = True
-                        break
-                    if query == base_cls and any(s in raw_lower for s in syns):
-                        is_match = True
-                        break
-
-            if not is_match:
+            if not matches(raw_name, query):
                 continue
-
             x1, y1, x2, y2 = res.boxes.xyxy[i].tolist()
             ix1, iy1, ix2, iy2 = int(max(0, x1)), int(max(0, y1)), int(min(W, x2)), int(min(H, y2))
             crop = img_np[iy1:iy2, ix1:ix2]
 
             color_score = 0.0
             if target_color and crop.size > 0:
-                color_score = score_color(crop, target_color)
+                color_score = score_color_crop(crop, target_color)
+            if target_color and color_score < .12:
+                continue
 
             area = (x2 - x1) * (y2 - y1)
             poly = res.masks.xy[i]
@@ -490,44 +278,6 @@ class ModelManager:
                 "color_score": color_score,
                 "conf": float(res.boxes.conf[i].item()),
             })
-
-        if not candidates:
-            # Color-based contour segmentation fallback
-            if target_color:
-                hsv = cv2.cvtColor(img_np, cv2.COLOR_BGR2HSV)
-                cn = target_color.lower()
-                if "yellow" in cn or "gold" in cn:
-                    cmask = cv2.inRange(hsv, (15, 40, 40), (38, 255, 255))
-                elif "blue" in cn:
-                    cmask = cv2.inRange(hsv, (90, 40, 40), (135, 255, 255))
-                elif "red" in cn:
-                    m1 = cv2.inRange(hsv, (0, 50, 50), (10, 255, 255))
-                    m2 = cv2.inRange(hsv, (170, 50, 50), (180, 255, 255))
-                    cmask = cv2.bitwise_or(m1, m2)
-                else:
-                    cmask = None
-
-                if cmask is not None:
-                    contours, _ = cv2.findContours(cmask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                    valid_cnts = [c for c in contours if cv2.contourArea(c) > 60]
-                    if valid_cnts:
-                        largest = max(valid_cnts, key=cv2.contourArea)
-                        x, y, w, h = cv2.boundingRect(largest)
-                        poly = largest.reshape(-1, 2).astype(np.float32)
-                        return (poly, (float(x), float(y), float(x + w), float(y + h))), (W, H)
-
-            # Fallback: if class specific filter didn't match, take the largest segmented instance
-            for i in range(len(res.boxes)):
-                x1, y1, x2, y2 = res.boxes.xyxy[i].tolist()
-                area = (x2 - x1) * (y2 - y1)
-                poly = res.masks.xy[i]
-                candidates.append({
-                    "poly": poly,
-                    "bbox": (x1, y1, x2, y2),
-                    "area": area,
-                    "color_score": 0.0,
-                    "conf": float(res.boxes.conf[i].item()),
-                })
 
         if not candidates:
             return None

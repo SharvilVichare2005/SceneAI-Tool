@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 alter table public.profiles enable row level security;
 revoke insert,update,delete on public.profiles from anon,authenticated;
 grant select on public.profiles to authenticated;
+grant select,update on public.profiles to service_role;
 create function public.scene_admin() returns boolean language sql stable security definer set search_path='' as $$
  select exists(select from public.profiles where id=auth.uid() and role='admin')
 $$;
@@ -30,6 +31,7 @@ create table public.scene_projects(
  name text not null check(length(name) between 1 and 100), assets jsonb not null default '[]', updated_at timestamptz not null default now());
 create index scene_owner on public.scene_projects(owner,updated_at desc);
 alter table public.scene_projects enable row level security;
+grant select,insert,update,delete on public.scene_projects to authenticated;
 create policy own_projects on public.scene_projects for all to authenticated using(owner=auth.uid()) with check(owner=auth.uid());
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('images','images',false,10485760,array['image/jpeg','image/png','image/webp']) on conflict do nothing;
 create policy own_images on storage.objects for all to authenticated using(bucket_id='images' and (storage.foldername(name))[1]=auth.uid()::text) with check(bucket_id='images' and (storage.foldername(name))[1]=auth.uid()::text);
