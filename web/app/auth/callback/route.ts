@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/siteOrigin";
 import { server } from "@/lib/server";
 import { NextResponse } from "next/server";
 export async function GET(r: Request) {
@@ -14,7 +15,7 @@ export async function GET(r: Request) {
             ? "/login/admin"
             : "/"
         : "/login?error=expired",
-      url,
+      siteOrigin(r),
     ),
   );
 }

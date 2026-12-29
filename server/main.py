@@ -56,6 +56,7 @@ app.add_middleware(
 )
 
 
+compact_mode = os.getenv("SCENE_COMPACT") == "1"
 service_role = os.getenv("SCENE_SERVICE_ROLE","all")
 if service_role not in ("all","inference","training"):
     raise RuntimeError("Invalid SCENE_SERVICE_ROLE")
@@ -88,6 +89,9 @@ async def add_security_headers(request: Request, call_next):
             request.state.user = jwt.decode(token, key.key, algorithms=["ES256","RS256"], audience="authenticated", issuer=issuer, options={"require":["sub","exp"]})
         except Exception:
             return JSONResponse({"detail":"Sign in required"}, 401)
+    if compact_mode and request.url.path.rstrip("/") in ("/caption","/query","/mask","/segment","/checkpoint","/api/training/runs"):
+        raise_msg = "This task needs the full local vision server."
+        return JSONResponse({"detail":raise_msg},503)
     if request.method == "POST":
         client = request.state.user["sub"] if issuer else request.client.host if request.client else "local"
         count = counter(client,int(monotonic()//60))
@@ -257,6 +261,8 @@ def checkpoint(req:ObjectReq,request:Request):
 
 @app.get("/api/model-hub")
 def model_hub():
+    if compact_mode:
+        return {"items":[{"id":"onnx","task":"detection"}]}
     return {"items": [{"id": name, "task": task} for task,names in {
         "detection/segmentation": manager.model_info()["options"],
         "detection": ["world","rtdetr"] + [k for k in ("rf","sam3") if extra_models.ready(k)] + vocabulary.options() + (["auto"] if verification.available() else []), "click": ["sam2"],
@@ -270,16 +276,25 @@ def health():
 
 @app.get("/classes")
 def get_classes():
+    if compact_mode:
+        from compact import engine
+        return {"classes":list(engine()[1].values())}
     return {"classes": list(manager.coco_names().values())}
 
 
 @app.get("/model")
 def get_model():
+    if compact_mode:
+        return {"model":"onnx","options":["onnx"],"capabilities":{"compact":True,"sam3":False,"qwen35":False,"cuda":False}}
     return {**manager.model_info(), "capabilities": extra_models.capabilities()}
 
 
 @app.post("/model")
 def set_model(req: ModelReq):
+    if compact_mode:
+        if req.model != "onnx":
+            raise HTTPException(422,"Only ONNX is available on this host")
+        return get_model()
     try:
         return manager.set_model(req.model)
     except ValueError as e:
@@ -332,7 +347,7 @@ detections = DetectionQueue()
 @app.post("/detect")
 async def detect(req: ObjectReq, request: Request):
     owner = run_key(request) if issuer else None
-    if req.model not in ("world", "rtdetr", "auto", "yoloe", "onnx", "rf", "sam3"):
+    if not compact_mode and req.model not in ("world", "rtdetr", "auto", "yoloe", "onnx", "rf", "sam3"):
         info = manager.model_info()
         selected = req.model.strip().lower()
         if selected not in info["options"]:
@@ -342,6 +357,9 @@ async def detect(req: ObjectReq, request: Request):
 
 
 def predict_objects(req: ObjectReq):
+    if compact_mode:
+        from compact import detect as cpu_detect
+        return {"objects":cpu_detect(_decode(req.image_url)[1],req.object,req.conf,req.model)}
     pil, npimg = _decode(req.image_url)
     try:
         if req.model in ("rf","sam3"):
@@ -372,6 +390,9 @@ def predict_objects(req: ObjectReq):
 
 @app.post("/point")
 async def point(req: ObjectReq):
+    if compact_mode:
+        rows = await run_in_threadpool(predict_objects,req)
+        return {"points":[{"x":(b["x_min"]+b["x_max"])/2,"y":(b["y_min"]+b["y_max"])/2,"label":b["label"]} for b in rows["objects"]]}
     _, npimg = await run_in_threadpool(_decode, req.image_url)
     try:
         pts = await run_in_threadpool(manager.points, npimg, req.object, req.conf, req.model)

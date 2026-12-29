@@ -1,8 +1,9 @@
+import { siteOrigin } from "@/lib/siteOrigin";
 import { server } from "@/lib/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 async function account(r: Request) {
-  if (r.headers.get("origin") !== new URL(r.url).origin)
+  if (r.headers.get("origin") !== siteOrigin(r))
     return new Response(null, { status: 403 });
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||

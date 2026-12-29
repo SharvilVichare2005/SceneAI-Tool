@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/siteOrigin";
 import { backend } from "@/lib/backend";
 import { NextRequest } from "next/server";
 import { server } from "@/lib/server";
@@ -6,7 +7,8 @@ async function training(r: NextRequest) {
   const host = r.headers.get("host") || "";
   if (
     r.method === "POST" &&
-    r.headers.get("origin") !== r.nextUrl.protocol + "//" + host
+    r.headers.get("origin") !==
+      (localMode ? r.nextUrl.protocol + "//" + host : siteOrigin(r))
   )
     return new Response(null, { status: 403 });
   const headers = new Headers({ "Content-Type": "application/json" });

@@ -12,6 +12,21 @@ import { usePathname } from "next/navigation";
 import { ShieldCheck, ArrowRight } from "lucide-react";
 export default function Login() {
   const t = useWords();
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (localMode || !url || !apikey) return;
+    const controller = new AbortController();
+    void fetch(url + "/auth/v1/settings", {
+      headers: { apikey },
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setGoogle(data?.external?.google === true))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const portal = usePathname() === "/login/admin";
   const destination = portal ? "/admin" : "/datasets";
   const a = useAuth(),
@@ -295,7 +310,7 @@ export default function Login() {
             </button>
             <button
               type="button"
-              disabled={localMode || !a.isConfigured}
+              disabled={!google || !a.isConfigured}
               title={
                 localMode
                   ? "Google sign-in requires the hosted workspace"
@@ -307,10 +322,9 @@ export default function Login() {
             >
               Continue with Google
             </button>
-            {localMode && (
+            {!google && (
               <p className="text-center text-xs opacity-70">
-                Google sign-in is available only in a configured hosted
-                workspace.
+                Google sign-in is unavailable here. Use email to continue.
               </p>
             )}
             {mode === "Sign up" && (

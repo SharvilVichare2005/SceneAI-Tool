@@ -1,9 +1,10 @@
+import { siteOrigin } from "@/lib/siteOrigin";
 import { providers, seal } from "@/lib/cloud";
 import { server } from "@/lib/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 export async function POST(r: Request) {
-  if (r.headers.get("origin") !== new URL(r.url).origin)
+  if (r.headers.get("origin") !== siteOrigin(r))
     return new Response(null, { status: 403 });
   const {
     data: { user },

@@ -94,12 +94,12 @@ export default function AnalysisPage() {
   const [image, setImage] = useState<ReturnType<typeof getSelectedImage>>(null);
   const [selectedMode, setSelectedMode] = useState<AnalysisMode>("detect");
   const [vision, setVision] = useState("");
-  const [engines, setEngines] = useState<{cuda:boolean; qwen35:boolean; sam3:boolean}>();
+  const [engines, setEngines] = useState<{cuda:boolean; qwen35:boolean; sam3:boolean; compact?:boolean}>();
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/inference/model", {signal: controller.signal, cache: "no-store"})
       .then(r=>r.ok?r.json():null)
-      .then(data=>{if(data?.capabilities) setEngines(data.capabilities);})
+      .then(data=>{if(data?.capabilities) setEngines(data.capabilities);if(data?.capabilities?.compact)setDetector("onnx");})
       .catch(()=>{});
     return ()=>controller.abort();
   }, []);
@@ -758,7 +758,7 @@ export default function AnalysisPage() {
                 <label className="flex items-center gap-2 text-xs font-semibold">
                   Detection engine
                   <select className="rounded-lg border border-slate-500 p-2 bg-inherit" value={detector}
-                    disabled={isLoading} onChange={e=>{setDetector(e.target.value);setResult({});}}>
+                    disabled={isLoading || engines?.compact} onChange={e=>{setDetector(e.target.value);setResult({});}}>
                     <option value="">Manual</option>
                     <option value="auto">Auto · verify or search</option>
                     <option value="yoloe">YOLOE · open vocabulary</option>

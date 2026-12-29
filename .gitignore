@@ -72,3 +72,6 @@ server/mobileclip*.ts
 server/*.part
 server/local-data/
 server/exports/
+
+.scene-web-release/
+.scene-api-release/
