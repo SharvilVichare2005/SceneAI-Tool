@@ -790,3 +790,11 @@
     animation: none !important;
   }
 }
+.review-dialog{margin:auto;width:min(1040px,95vw);max-height:92dvh;overflow:auto;border:1px solid var(--edge);padding:20px;background:var(--sheet);color:var(--type);border-radius:18px}
+.review-dialog::backdrop{background:#060a09c9}
+.review-dialog>*+*{margin-top:14px}
+.review-layout{display:grid;grid-template-columns:minmax(0,1fr) 245px;align-items:start;gap:14px}
+.review-rows{max-height:42vh;overflow:auto;margin-top:12px}
+.review-rows>div{display:flex;align-items:center;gap:7px;padding:3px}
+.review-dialog :is(input,textarea){width:100%;padding:8px;border:1px solid var(--edge);border-radius:8px;background:var(--base);color:var(--type)}
+@media(max-width:760px){.review-layout{grid-template-columns:100%}.review-rows{max-height:20vh}}

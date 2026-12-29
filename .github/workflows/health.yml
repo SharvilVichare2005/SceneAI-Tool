@@ -1,0 +1,23 @@
+name: Check live SceneAI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check web, private worker and sign-in protection
+        run: |
+          set -euo pipefail
+          base=https://sceneai-tool-production.up.railway.app
+          for path in /api/health /api/inference/health; do
+            echo "Checking $path"
+            curl -fsS --retry 2 --max-time 25 "$base$path" | jq -e '.status=="ok"'
+          done
+          for path in /api/inference/model /api/training; do
+            status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$base$path")
+            echo "Checking $path returned $status"
+            test "$status" = 401
+          done

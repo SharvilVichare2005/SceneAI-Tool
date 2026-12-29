@@ -37,7 +37,7 @@ export const DEFAULT_BASE_URL = "/api/inference";
 
 async function imageToBase64(imageUri: string): Promise<string> {
   if (imageUri.startsWith("data:image")) return imageUri;
-  const resp = await fetch(imageUri);
+  const resp = await fetch(imageUri,{signal:AbortSignal.timeout(30000)});
   const blob = await resp.blob();
   return await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -70,6 +70,7 @@ async function apiRequest<T>(
   let resp: Response;
   try {
     resp = await fetch(url, {
+      signal:AbortSignal.timeout(110000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -79,7 +80,7 @@ async function apiRequest<T>(
     });
   } catch (netErr) {
     throw new Error(
-      "Cannot reach AI inference engine. Please ensure the backend server is running."
+      netErr instanceof Error && netErr.name==="TimeoutError" ? "Analysis timed out. Try a smaller image or retry shortly." : "The vision service is unavailable. Check your connection and retry shortly."
     );
   }
 
@@ -140,7 +141,8 @@ export async function detect(
   object: string,
   baseUrl: string = DEFAULT_BASE_URL,
   model?: string,
-  modeTier: "fast" | "balanced" | "high" = "high"
+  modeTier: "fast" | "balanced" | "high" = "high",
+  conf = 0.2
 ): Promise<DetectResponse> {
   const image = await imageToBase64(imageUri);
   return apiRequest<DetectResponse>(baseUrl, "/detect", {
@@ -148,6 +150,7 @@ export async function detect(
     object,
     model: model || "",
     mode_tier: modeTier,
+    conf,
   });
 }
 
@@ -156,7 +159,8 @@ export async function point(
   object: string,
   baseUrl: string = DEFAULT_BASE_URL,
   model?: string,
-  modeTier: "fast" | "balanced" | "high" = "high"
+  modeTier: "fast" | "balanced" | "high" = "high",
+  conf = 0.2
 ): Promise<PointResponse> {
   const image = await imageToBase64(imageUri);
   return apiRequest<PointResponse>(baseUrl, "/point", {
@@ -164,6 +168,7 @@ export async function point(
     object,
     model: model || "",
     mode_tier: modeTier,
+    conf,
   });
 }
 
@@ -188,7 +193,7 @@ export async function fetchClasses(
 ): Promise<string[]> {
   try {
     const url = resolveUrl(baseUrl, "/classes");
-    const resp = await fetch(url);
+    const resp = await fetch(url,{signal:AbortSignal.timeout(15000),cache:"no-store"});
     if (!resp.ok) return [];
     const j = await resp.json();
     return (j.classes as string[]) ?? [];

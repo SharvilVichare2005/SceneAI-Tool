@@ -5,6 +5,7 @@ import { sampleImage, sceneCaption } from "@/lib/sceneCaption";
 import { ScanVolume } from "@/components/ScanVolume";
 import { Box, Eye, EyeOff, ScanLine, Layers3 } from "lucide-react";
 import { Notebook, createTransfer } from "@/components/Notebook";
+import { PredictionReview } from "@/components/PredictionReview";
 import { localMode } from "@/lib/local";
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -141,6 +142,7 @@ export default function AnalysisPage() {
     () => setCode(""),
     [vision, image?.dataUrl, inputText, selectedMode, selectedClass],
   );
+  const [confidence, setConfidence] = useState(20);
   const [detectAll, setDetectAll] = useState(false);
   const [captionLength, setCaptionLength] = useState<CaptionLength>("normal");
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
@@ -188,6 +190,8 @@ export default function AnalysisPage() {
   }, [
     selectedClass,
     detectAll,
+    confidence,
+    selectedModelId,
     image?.dataUrl,
     selectedMode,
     vision,
@@ -291,6 +295,7 @@ export default function AnalysisPage() {
             baseUrl,
             compact ? "onnx" : detector || selectedModelId,
             selectedTier,
+            confidence / 100,
           );
           setResult({ objects: r.objects });
           break;
@@ -306,6 +311,7 @@ export default function AnalysisPage() {
             baseUrl,
             compact ? "onnx" : selectedModelId,
             selectedTier,
+            confidence / 100,
           );
           setResult({ points: r.points });
           break;
@@ -324,6 +330,7 @@ export default function AnalysisPage() {
               : selectedModelId,
             selectedTier,
           );
+          if (!r.path) throw Error("No outline found. Try a different object.");
           setResult({ segment: { path: r.path, bbox: r.bbox } });
           break;
         }
@@ -343,6 +350,7 @@ export default function AnalysisPage() {
     inputText,
     selectedClass,
     detectAll,
+    confidence,
     captionLength,
     baseUrl,
     vision,
@@ -535,7 +543,10 @@ export default function AnalysisPage() {
             text={`${result.objects.length} object${result.objects.length === 1 ? "" : "s"} identified`}
           />
           {result.objects.some((box) => box.status) && (
-            <div className="space-y-1 text-xs" aria-live="polite">
+            <div
+              className="max-h-28 overflow-auto space-y-1 text-xs"
+              aria-live="polite"
+            >
               {result.objects.map((box, index) => (
                 <p key={index}>
                   {box.label} ·{" "}
@@ -597,12 +608,12 @@ export default function AnalysisPage() {
                   }`}
                 >
                   <span className="capitalize">
-                    {selectedClass && selectedClass !== "all"
-                      ? selectedClass
-                      : obj.label}
+                    {obj.label || selectedClass}
                   </span>
                   <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-700 dark:bg-violet-950 dark:text-violet-300">
-                    {Math.round((obj.confidence ?? 1) * 100)}%
+                    {obj.confidence === undefined
+                      ? "Manual"
+                      : Math.round(obj.confidence * 100) + "%"}
                   </span>
                 </button>
               ))}
@@ -635,7 +646,7 @@ export default function AnalysisPage() {
           <ResultCard
             icon={<Scissors size={18} />}
             title="Polygon Segmentation"
-            text="Precise polygon boundary extracted successfully."
+            text="Check the outline before creating a cutout."
           />
           <button
             onClick={handleCreateCutout}
@@ -1070,6 +1081,24 @@ export default function AnalysisPage() {
             {code && <Notebook key={code} code={code} />}
 
             {/* Analyze Button */}
+            {(selectedMode === "detect" || selectedMode === "point") && (
+              <label className="grid gap-1 text-xs">
+                <span>Minimum confidence · {confidence}%</span>
+                <input
+                  type="range"
+                  min={5}
+                  max={95}
+                  step={5}
+                  value={confidence}
+                  disabled={isLoading}
+                  onChange={(e) => setConfidence(Number(e.target.value))}
+                />
+                <span>
+                  Lower to find more objects. Raise to reduce false matches.
+                  Changing this clears the current result.
+                </span>
+              </label>
+            )}
             <button
               onClick={handleAnalyze}
               disabled={isLoading || unavailable}
@@ -1100,6 +1129,18 @@ export default function AnalysisPage() {
             </button>
 
             {/* Results Container */}
+            {!isLoading && !error && Object.keys(result).length > 0 && (
+              <PredictionReview
+                image={image}
+                prompt={selectedMode === "query" ? inputText : selectedClass}
+                result={result}
+                apply={(next) => {
+                  setHighlightedBoxIndex(null);
+                  setResult(next);
+                  setVisible(true);
+                }}
+              />
+            )}
             <div aria-live="polite">{renderResult()}</div>
           </aside>
         </div>

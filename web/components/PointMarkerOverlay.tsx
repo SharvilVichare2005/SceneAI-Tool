@@ -12,7 +12,7 @@ export function PointMarkerOverlay({ points, imageLayout, objectName }: Props) {
     <div className="pin-field absolute inset-0 z-20 pointer-events-none">
       {points.map(({ x, y, label }, i) => {
         const title =
-          (objectName || label || "Point") +
+          (label || objectName || "Point") +
           " " +
           (i + 1) +
           " · " +

@@ -2,6 +2,8 @@
 
 [Open the hosted studio](https://sceneai-tool-production.up.railway.app) | [Admin sign-in](https://sceneai-tool-production.up.railway.app/login/admin)
 
+[Check the live services](https://github.com/SharvilVichare2005/SceneAI-Tool/actions/workflows/health.yml) · [Fix predictions and recover from outages](docs/maintenance.md)
+
 ### Vision studio
 
 ![SceneAI Vision Studio in 3D view with two bicycle detections on the alpine cycling sample](images/sceneai-vision-studio.jpg)

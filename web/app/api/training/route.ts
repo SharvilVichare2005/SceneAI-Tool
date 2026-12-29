@@ -40,8 +40,9 @@ async function training(r: NextRequest) {
     backend("training") +
       "/api/training/runs" +
       (id ? "/" + id + (cancel ? "/cancel" : "/weights") : ""),
-    { method: r.method, headers, body, cache: "no-store" },
-  );
+    { method: r.method, headers, body, cache: "no-store",signal:AbortSignal.timeout(60000) },
+  ).catch(()=>null);
+  if(!result) return Response.json({detail:"Training service unavailable. Check run history before submitting again."},{status:503});
   const extension = result.headers.get("Content-Disposition")?.includes(".npz") ? ".npz" : ".pt";
   return new Response(result.body, {
     status: result.status,

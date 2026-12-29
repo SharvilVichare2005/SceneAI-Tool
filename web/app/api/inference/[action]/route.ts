@@ -69,6 +69,7 @@ export async function GET(
   try {
     const targetUrl = backend(action) + "/" + action;
     const response = await fetch(targetUrl, {
+      signal:AbortSignal.timeout(18000),
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -165,13 +166,14 @@ export async function POST(
           action === "caption" ? { caption: text } : { answer: text },
         );
       } catch {
-        body.model = "blip";
+        return NextResponse.json({error:"Cloud provider failed. Check your provider key, free quota and model settings."},{status:503});
       }
     }
     const targetUrl = backend(action) + "/" + action;
 
     const response = await fetch(targetUrl, {
       method: "POST",
+      signal:AbortSignal.timeout(100000),
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",

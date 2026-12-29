@@ -104,12 +104,20 @@ export default function Training() {
     [msg, say] = useState("Loading runs…");
   useEffect(() => {
     const controller = new AbortController();
+    let timer:ReturnType<typeof setTimeout> | undefined;
+    let busy=false;
     async function refresh() {
+      if(document.hidden || busy || controller.signal.aborted) return;
+      clearTimeout(timer);
+      busy=true;
+      let delay=30000;
       try {
-        const r = await fetch("/api/training", { signal: controller.signal });
+        const r = await fetch("/api/training", { signal: AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]) });
         if (!r.ok) throw Error();
         const data = await r.json();
+        if(controller.signal.aborted) return;
         set(data.items);
+        delay=data.items.some((run:Run)=>["queued","running","cancelling"].includes(run.status))?5000:0;
         say(
           data.items.length
             ? ""
@@ -118,13 +126,17 @@ export default function Training() {
       } catch {
         if (!controller.signal.aborted)
           say("Cannot reach training service. Retrying…");
+      } finally {
+        busy=false;
+        if(delay && !controller.signal.aborted && !document.hidden) timer=setTimeout(refresh,delay);
       }
     }
     void refresh();
-    const timer = setInterval(refresh, 5000);
+    document.addEventListener("visibilitychange",refresh);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      clearTimeout(timer);
     };
   }, []);
   return (
