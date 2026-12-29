@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { CloudSample } from "@/components/CloudSample";
 import { localMode } from "@/lib/local";
 export default function Models() {
   const [hosted, setHosted] = useState(!localMode);
@@ -17,6 +18,7 @@ export default function Models() {
     <div className="flex">
       <main className="flex-1 p-6">
         <h1 className="text-4xl font-bold my-8">Model library</h1>
+        {hosted && !localMode && <CloudSample/>}
         <section className="grid gap-5 md:grid-cols-2">
           {(hosted
             ? [
