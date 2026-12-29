@@ -54,6 +54,15 @@ function Board() {
     [threshold, setThreshold] = useState(0.25),
     [validation, split] = useState(0.2),
     [trainModel, setTrainModel] = useState("yolo26n");
+  const capabilities = useQuery({
+    queryKey: ["worker-capabilities"],
+    queryFn: async () => {
+      const r=await fetch("/api/inference/model");
+      if(!r.ok) throw Error("Worker unavailable");
+      return (await r.json()).capabilities ?? {};
+    },
+  });
+  const hosted = capabilities.data ? !!capabilities.data.compact : !localMode;
   const completed = useQuery({
     queryKey: ["completed"],
     queryFn: async () => {
@@ -65,7 +74,7 @@ function Board() {
     },
     staleTime: 30000,
   });
-  const choices = [...models, ...(completed.data || [])];
+  const choices = [...(hosted ? ["yolo26n","onnx"] : models), ...(completed.data || [])];
 
   const router = useRouter();
   const [progress, advance] = useState(0);
@@ -223,11 +232,15 @@ function Board() {
     if (labeled.length > 100)
       throw Error("A training run supports up to 100 labeled images.");
     const samples = [];
-    for (const f of labeled) {
-      const r = await fetch(await url(f));
-      if (!r.ok) throw Error("Unable to read training image");
-      const image = await fileToDataUrl(await r.blob(), 640);
-      samples.push({ image_url: image.dataUrl, boxes: f.boxes });
+    // Bound simultaneous downloads and preserve the order of the validation split.
+    for(let i=0;i<labeled.length;i+=3){
+      const batch = await Promise.all(labeled.slice(i,i+3).map(async f=>{
+        const r = await fetch(await url(f));
+        if(!r.ok) throw Error("Unable to read training image");
+        const image = await fileToDataUrl(await r.blob(),640);
+        return {image_url:image.dataUrl,boxes:f.boxes};
+      }));
+      samples.push(...batch);
     }
     const response = await fetch("/api/training", {
       method: "POST",
@@ -237,7 +250,7 @@ function Board() {
         epochs,
         samples,
         validation,
-        model: trainModel,
+        model: hosted ? "scene-fast" : trainModel,
       }),
     });
     if (!response.ok)
@@ -712,15 +725,15 @@ function Board() {
                           <summary>Train a detector</summary>
                           <div className="flex flex-wrap gap-4 items-center mt-4">
                             <select
-                              value={trainModel}
+                              value={hosted ? "scene-fast" : trainModel}
                               onChange={(e) => setTrainModel(e.target.value)}
                             >
-                              {["yolo26n", "yolo11n", "yolov8n"].map((n) => (
+                              {hosted ? <option value="scene-fast">Scene Fast · Cloud CPU</option> : ["yolo26n", "yolo11n", "yolov8n"].map((n) => (
                                 <option key={n}>{n}</option>
                               ))}
                             </select>
                             <p className="text-xs leading-5">
-                              Only approved labels enter training. Medical, industrial and agricultural use
+                              {hosted && "Trains a classifier on approved crops using fixed YOLO26n proposals. Include every class in the training split. Download weights before redeployment. "}Only approved labels enter training. Medical, industrial and agricultural use
                               requires separate domain data and evaluation.
                             </p>
                             <label>

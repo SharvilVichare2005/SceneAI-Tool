@@ -57,6 +57,7 @@ app.add_middleware(
 
 
 compact_mode = os.getenv("SCENE_COMPACT") == "1"
+hosted_training = compact_mode and os.getenv("SCENE_COMPACT_TRAINING") == "1"
 service_role = os.getenv("SCENE_SERVICE_ROLE","all")
 if service_role not in ("all","inference","training"):
     raise RuntimeError("Invalid SCENE_SERVICE_ROLE")
@@ -80,7 +81,7 @@ async def add_security_headers(request: Request, call_next):
     if service_role != "all" and request.url.path != "/health":
         path = request.url.path.rstrip("/")
         training_route = path == "/checkpoint" or path.startswith("/api/training/")
-        if training_route != (service_role == "training"):
+        if training_route != (service_role == "training") and not (training_route and hosted_training and service_role == "inference"):
             return JSONResponse({"detail":"Route unavailable on this service"},404)
     if request.url.path != "/health" and issuer:
         try:
@@ -89,8 +90,8 @@ async def add_security_headers(request: Request, call_next):
             request.state.user = jwt.decode(token, key.key, algorithms=["ES256","RS256"], audience="authenticated", issuer=issuer, options={"require":["sub","exp"]})
         except Exception:
             return JSONResponse({"detail":"Sign in required"}, 401)
-    if compact_mode and request.url.path.rstrip("/") in ("/caption","/query","/mask","/segment","/checkpoint","/api/training/runs"):
-        raise_msg = "This task needs the full local vision server."
+    if compact_mode and request.url.path.rstrip("/") in ("/caption","/query"):
+        raise_msg = "Choose an available cloud provider for this task."
         return JSONResponse({"detail":raise_msg},503)
     if request.method == "POST":
         client = request.state.user["sub"] if issuer else request.client.host if request.client else "local"
@@ -219,6 +220,13 @@ def list_training_runs(request:Request):
 
 @app.post("/api/training/runs", status_code=202)
 def create_training_run(req: Job,request:Request):
+    if req.model=="scene-fast" and len({b.label for s in req.samples for b in s.boxes})>80:
+        raise HTTPException(422,"Scene Fast supports up to 80 classes.")
+    if compact_mode:
+        if not hosted_training or req.model != "scene-fast":
+            raise HTTPException(422,"Select Scene Fast for hosted training.")
+        if sum(len(sample.boxes) for sample in req.samples)>3000:
+            raise HTTPException(413,"Use at most 3,000 boxes per run.")
     return enqueue(req, runs_by_user.setdefault(run_key(request),[]),identity(request))
 
 
@@ -233,6 +241,8 @@ def download_weights(run_id:str,request:Request):
     runs=runs_by_user.get(run_key(request),[])
     if not any(r["id"]==run_id and r["status"]=="completed" for r in runs):
         raise HTTPException(404,"No completed run")
+    if any(r["id"]==run_id and r["model"]=="scene-fast" for r in runs):
+        return FileResponse(training_root/run_id/"weights"/"head.npz",filename=run_id+".npz")
     return FileResponse(training_root/run_id/"weights"/"best.pt",filename=run_id+".pt")
 
 
@@ -285,7 +295,7 @@ def get_classes():
 @app.get("/model")
 def get_model():
     if compact_mode:
-        return {"model":"onnx","options":["onnx"],"capabilities":{"compact":True,"sam3":False,"qwen35":False,"cuda":False}}
+        return {"model":"onnx","options":["onnx"],"capabilities":{"compact":True,"fastTraining":hosted_training,"segment":True,"sam3":False,"qwen35":False,"cuda":False}}
     return {**manager.model_info(), "capabilities": extra_models.capabilities()}
 
 
@@ -353,6 +363,18 @@ async def detect(req: ObjectReq, request: Request):
         if selected not in info["options"]:
             selected = info["model"]
         req = req.model_copy(update={"model": selected})
+    if compact_mode:
+        from matching import parse
+        from compact import filter_color
+        target,color = parse(req.object)
+        # Cache boxes per authenticated user. Color changes reuse inference.
+        scan = req.model_copy(update={"object":target,"model":req.model or "onnx"})
+        data = await detections.execute(owner,scan,predict_objects)
+        if color:
+            def select():
+                return {"objects":filter_color(_decode(req.image_url)[1],data["objects"],color)}
+            return await run_in_threadpool(select)
+        return data
     return await detections.execute(owner, req, predict_objects)
 
 
@@ -389,9 +411,9 @@ def predict_objects(req: ObjectReq):
 
 
 @app.post("/point")
-async def point(req: ObjectReq):
+async def point(req: ObjectReq, request: Request):
     if compact_mode:
-        rows = await run_in_threadpool(predict_objects,req)
+        rows = await detect(req,request)
         return {"points":[{"x":(b["x_min"]+b["x_max"])/2,"y":(b["y_min"]+b["y_max"])/2,"label":b["label"]} for b in rows["objects"]]}
     _, npimg = await run_in_threadpool(_decode, req.image_url)
     try:
@@ -402,7 +424,18 @@ async def point(req: ObjectReq):
 
 
 @app.post("/segment")
-async def segment(req: ObjectReq):
+async def segment(req: ObjectReq,request: Request):
+    if compact_mode:
+        from compact import outline
+        boxes = (await detect(req,request))["objects"]
+        if not boxes:
+            raise HTTPException(422,"No matching object found.")
+        def extract():
+            image = _decode(req.image_url)[1]
+            poly,rect = outline(image,boxes[0])
+            path,bbox = polygon_to_svg(poly,rect,image.shape[1],image.shape[0])
+            return {"path":path,"bbox":bbox}
+        return await run_in_threadpool(extract)
     _, npimg = await run_in_threadpool(_decode, req.image_url)
     res = await run_in_threadpool(manager.segment, npimg, req.object, req.conf, req.model)
     if res is None:
@@ -418,6 +451,13 @@ class Click(BaseModel):
 
 
 @app.post("/mask")
-async def click_mask(req: Click):
+async def click_mask(req: Click,request: Request):
+    if compact_mode:
+        from compact import outline
+        boxes = (await detect(ObjectReq(image_url=req.image_url,model="onnx"),request))["objects"]
+        selected = [b for b in boxes if b["x_min"]<=req.x<=b["x_max"] and b["y_min"]<=req.y<=b["y_max"]]
+        if not selected:
+            return {"polygon":[]}
+        return {"polygon":await run_in_threadpool(lambda: outline(_decode(req.image_url)[1],selected[0])[0])}
     _, image = await run_in_threadpool(_decode, req.image_url)
     return {"polygon": await run_in_threadpool(registry.mask, image, req.x, req.y)}

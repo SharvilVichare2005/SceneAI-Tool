@@ -84,6 +84,10 @@ predict_lock=Lock()
 def predict(run_id, runs, image, confidence):
     if not any(r["id"]==run_id and r["status"]=="completed" for r in runs):
         raise HTTPException(404,"Unknown trained model")
+    head=root/run_id/"weights"/"head.npz"
+    if head.is_file():
+        from fast_head import predict as classify
+        return classify(head,image,confidence)
     path=root/run_id/"weights"/"best.pt"
     if not path.is_file():
         raise HTTPException(404,"Weights unavailable")

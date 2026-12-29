@@ -8,6 +8,7 @@ interface ModeSelectorProps {
   onModeChange: (mode: AnalysisMode) => void;
   disabled?: boolean;
   compact?: boolean;
+  canSegment?: boolean;
 }
 
 const MODES: {
@@ -53,6 +54,7 @@ export function ModeSelector({
   onModeChange,
   disabled,
   compact,
+  canSegment,
 }: ModeSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -62,12 +64,16 @@ export function ModeSelector({
         return (
           <button
             key={m.key}
-            disabled={disabled || (compact && m.key === "segment")}
+            disabled={
+              disabled || (compact && !canSegment && m.key === "segment")
+            }
             onClick={() => onModeChange(m.key)}
             title={
               compact
                 ? m.key === "segment"
-                  ? "Segmentation requires the full vision server"
+                  ? canSegment
+                    ? "Cloud object outline"
+                    : "Segmentation unavailable"
                   : m.label
                 : m.hint
             }
@@ -79,7 +85,6 @@ export function ModeSelector({
           >
             <Icon size={16} />
             {m.label}
-            {compact && m.key === "segment" && " · Local"}
           </button>
         );
       })}

@@ -7,6 +7,8 @@ export type Run = {
   status: string;
   epochs: number;
   epoch: number;
+  crop_accuracy?: number;
+  validation_boxes?: number;
   map50?: number;
   created_at: string;
   error?: string;
@@ -51,7 +53,7 @@ export async function predictions(
 ) {
   const result = model.startsWith("run:")
     ? await post<{ objects: Box[] }>("checkpoint", {
-        image_url: src,
+        image_url: src.startsWith("data:") ? src : await imageData(src),
         model: model.slice(4),
         conf: threshold,
       })

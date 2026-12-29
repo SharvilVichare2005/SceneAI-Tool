@@ -161,7 +161,7 @@ export default function Training() {
           {run.error && <p role="alert">{run.error}</p>}
           {run.status === "completed" && (
             <>
-              <p>Validation mAP50 · {((run.map50 || 0) * 100).toFixed(1)}%</p>
+              {run.model==="scene-fast" ? <p>Held-out crop accuracy · {pct(run.crop_accuracy)} ({run.validation_boxes} boxes). Detection uses the fixed YOLO26n proposals.</p> : <p>Validation mAP50 · {pct(run.map50)}</p>}
               <a className="cta" href={"/api/training?id=" + run.id}>
                 Download weights
               </a>

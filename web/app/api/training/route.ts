@@ -42,6 +42,7 @@ async function training(r: NextRequest) {
       (id ? "/" + id + (cancel ? "/cancel" : "/weights") : ""),
     { method: r.method, headers, body, cache: "no-store" },
   );
+  const extension = result.headers.get("Content-Disposition")?.includes(".npz") ? ".npz" : ".pt";
   return new Response(result.body, {
     status: result.status,
     headers: {
@@ -49,7 +50,7 @@ async function training(r: NextRequest) {
         id && !cancel ? "application/octet-stream" : "application/json",
       "Cache-Control": "no-store",
       ...(id && !cancel
-        ? { "Content-Disposition": "attachment; filename=" + id + ".pt" }
+        ? { "Content-Disposition": "attachment; filename=" + id + extension }
         : {}),
     },
   });

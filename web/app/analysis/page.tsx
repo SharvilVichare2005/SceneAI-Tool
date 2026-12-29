@@ -102,6 +102,7 @@ export default function AnalysisPage() {
     qwen35: boolean;
     sam3: boolean;
     compact?: boolean;
+    segment?: boolean;
   }>();
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +123,7 @@ export default function AnalysisPage() {
   const cloud = vision.startsWith("cloud:");
   const unavailable =
     compact &&
-    (selectedMode === "segment" || (selectedMode === "query" && !cloud));
+    ((selectedMode === "segment" && !engines?.segment) || (selectedMode === "query" && !cloud));
   const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
   const [detector, setDetector] = useState("");
   const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
@@ -774,7 +775,7 @@ export default function AnalysisPage() {
             </h2>
 
             <ModeSelector
-              compact={compact}
+              compact={compact} canSegment={engines?.segment}
               selectedMode={selectedMode}
               onModeChange={(mode) => {
                 if (compact && mode !== selectedMode) setVision("");
@@ -822,7 +823,8 @@ export default function AnalysisPage() {
                     </p>
                   </>
                 ) : (
-                  <strong>YOLO26n · ONNX Runtime</strong>
+                  <div><strong>YOLO26n · Cloud CPU</strong>
+                  <p className="mt-1 text-xs">{selectedMode==="segment"?"Outlines the strongest match with GrabCut.":"Car searches scan overlapping regions. Color is estimated from visible paint."}</p></div>
                 )}
               </section>
             ) : (

@@ -3,7 +3,7 @@ RUN pip install --no-cache-dir fastapi uvicorn "PyJWT[crypto]>=2.10" "pydantic>=
 WORKDIR /home/scene
 COPY --chown=scene *.py ./
 COPY --chown=scene exports/yolo26n.onnx ./exports/
-ENV SCENE_SERVICE_ROLE=inference SCENE_COMPACT=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+ENV SCENE_COMPACT_TRAINING=1 SCENE_SERVICE_ROLE=inference SCENE_COMPACT=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 USER scene
 EXPOSE 8000
 CMD ["sh","-ec","test -n \"$SUPABASE_URL\" && exec python -m uvicorn main:app --host :: --port \"${PORT:-8000}\""]

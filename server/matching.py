@@ -28,8 +28,8 @@ def parse(text):
     query = " ".join((text or "").lower().split())
     prefix, _, rest = query.partition(" ")
     if prefix in COLORS and rest:
-        return rest, prefix
-    return query, None
+        return rest.removesuffix("s") if rest in ("cars","trucks","vehicles") else rest, prefix
+    return query.removesuffix("s") if query in ("cars","trucks","vehicles") else query, None
 
 
 def matches(name, query):
@@ -76,6 +76,14 @@ def score_color_crop(crop_bgr, color_name, label=""):
         if cn == "blue":
             # Reject low-saturation blue-gray glass and cyan reflections.
             mask = cv2.inRange(hsv, (101, 135, 48), (132, 255, 255))
+            # A badge, plate or occlusion near the center should not veto
+            # consistent paint across both sides of the lower body.
+            paint = cv2.inRange(hsv, (100, 125, 40), (132, 255, 255))
+            band = paint[int(.49*h):int(.81*h)]
+            sides = [band[:,int(l*w):int(r*w)] for l,r in ((.12,.40),(.60,.88))]
+            evidence = [np.mean(side > 0) for side in sides]
+            if min(evidence) >= .24 and np.mean(evidence) >= .31 and np.mean(paint > 0) >= .15:
+                return float(np.mean(evidence))
             if np.count_nonzero(mask) < .20 * mask.size:
                 return 0.0
         body = mask[int(.48*h):int(.83*h), int(.13*w):int(.87*w)]

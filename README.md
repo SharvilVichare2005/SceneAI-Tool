@@ -6,9 +6,9 @@
 
 Open [Analyze image](https://sceneai-tool-production.up.railway.app/analysis) and upload a photo. Use **Point** to locate objects, **Labels** to compare with the original and **3D view** to separate the annotation and image layers. The 3D preview illustrates the layers and does not estimate depth. **Caption** on the hosted service summarizes detected objects and sampled colors.
 
-Vehicle color searches now check paint coverage away from windows and neighboring cars. The filter favors fewer false matches. It can miss pale blue, distant, cropped or partially hidden cars. Confirm results against the original before using them as labels.
+Car searches combine a full frame with 16 overlapping tiles, then merge duplicate boxes. Authenticated color queries reuse cached proposals for two minutes. Vehicle color searches check paint coverage away from windows and neighboring cars. The filter favors fewer false matches. It can miss pale blue, distant, cropped or partially hidden cars. Confirm results against the original before using them as labels.
 
-The hosted demo uses a separate CPU service for YOLO26n detection and point prompts. To build it, export the verified model with `server/export_cpu.py`, include `exports/yolo26n.onnx` in an isolated build context alongside the server Python modules, and build with `server/Dockerfile.compact`. Configure `SUPABASE_URL` for JWT checks. Keep the worker private. Training, SAM 3, OCR, and Qwen require the full workstation setup. Trial availability depends on the remaining hosting allowance.
+The hosted demo uses a separate CPU service for YOLO26n detection and point prompts. To build it, export the verified model with `server/export_cpu.py`, include `exports/yolo26n.onnx` in an isolated build context alongside the server Python modules, and build with `server/Dockerfile.compact`. Configure `SUPABASE_URL` for JWT checks. Keep the worker private. The compact worker supports cloud segmentation with GrabCut and Scene Fast classifier training. Full YOLO fine-tuning, SAM 3, PaddleOCR, and Qwen require a separate full worker with their dependencies and weights. Trial availability depends on the remaining hosting allowance.
 
 A computer vision workspace for annotation, segmentation, dataset review and model training.
 
@@ -184,3 +184,10 @@ Use a free-only account with paid billing disabled. Generate a private CLOUD_KEY
 ## Prepare and evaluate datasets
 
 See the [workflow guide and platform comparison](docs/platform-comparison.md) for COCO imports, reproducible YOLO splits, training augmentation, evaluation metrics and error review.
+
+
+### Cloud training
+
+Under Projects, label and approve at least two images. Put examples of each class in the training portion before the validation split. Select Scene Fast, run training and review held-out crop accuracy in Training. Choose the completed run under Projects for predictions. This fits a classifier using color and texture features while keeping YOLO26n proposals fixed. It cannot recover objects missing from those proposals.
+
+The compact Docker image enables authenticated training with SCENE_COMPACT_TRAINING=1. Runs use worker storage, which can reset during redeployment. Download the NPZ weights before redeploying. These are classifier parameters, not complete YOLO checkpoints. The hosted app requires INTERNAL_AI_BACKEND_URL and never falls back to a workstation.

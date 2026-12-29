@@ -13,3 +13,11 @@ test("checkpoint requests follow training storage", () => {
   vi.stubEnv("INTERNAL_TRAINING_BACKEND_URL", "");
   expect(backend("checkpoint")).toBe(backend("detect"));
 });
+
+test("cloud mode never falls back to a workstation",()=>{
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.invalid");
+  vi.stubEnv("INTERNAL_AI_BACKEND_URL","");
+  vi.stubEnv("INTERNAL_TRAINING_BACKEND_URL","");
+  expect(()=>backend("detect")).toThrow();
+  expect(()=>backend("training")).toThrow();
+});

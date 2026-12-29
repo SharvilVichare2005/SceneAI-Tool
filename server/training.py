@@ -38,7 +38,7 @@ class Sample(BaseModel):
 
 class Job(BaseModel):
     project_id: str = Field(min_length=1, max_length=128)
-    model: Literal["yolo26n","yolo11n","yolov8n"] = "yolo26n"
+    model: Literal["yolo26n","yolo11n","yolov8n","scene-fast"] = "yolo26n"
     epochs: int = Field(default=3, ge=1, le=50)
     batch_size: int = Field(default=2,ge=1,le=8)
     image_size: int = Field(default=416,ge=128,le=640,multiple_of=32)
@@ -128,6 +128,10 @@ def train(job, run, owner, event):
         with state:
             checkpoint()
             run["status"]="running"
+        if job.model == "scene-fast":
+            from fast_head import fit
+            fit(job, run, root/run["id"], checkpoint)
+            return
         from ultralytics import YOLO
         with TemporaryDirectory() as temp:
             config=prepare(job,Path(temp))
@@ -141,7 +145,7 @@ def train(job, run, owner, event):
             model.add_callback("on_train_epoch_end",progress)
             model.train(data=str(config),project=str(root),name=run["id"],epochs=job.epochs,
                         batch=job.batch_size,imgsz=job.image_size,device=job.device,lr0=job.learning_rate,
-                        optimizer="AdamW",workers=0,amp=False,plots=False,verbose=False)
+                        optimizer="AdamW",workers=0,amp=job.device=="cuda",plots=False,verbose=False)
             with state:
                 checkpoint()
                 run.update(status="completed",map50=float(model.metrics.box.map50),
