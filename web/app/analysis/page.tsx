@@ -1,6 +1,7 @@
 "use client";
 import { ImageUploader } from "@/components/ImageUploader";
 import { setSelectedImage } from "@/services/imageStore";
+import { sampleImage, sceneCaption } from "@/lib/sceneCaption";
 import { localMode } from "@/lib/local";
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -103,6 +104,10 @@ export default function AnalysisPage() {
       .catch(()=>{});
     return ()=>controller.abort();
   }, []);
+  const compact = engines ? !!engines.compact : !localMode;
+  const languageMode = selectedMode === "caption" || selectedMode === "query";
+  const cloud = vision.startsWith("cloud:");
+  const unavailable = compact && (selectedMode === "segment" || (selectedMode === "query" && !cloud));
   const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
   const [detector, setDetector] = useState("");
   const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
@@ -163,6 +168,7 @@ export default function AnalysisPage() {
   );
 
   const handleAnalyze = useCallback(async () => {
+    if (unavailable) return;
     if (!image) {
       setError("No image selected");
       return;
@@ -172,6 +178,14 @@ export default function AnalysisPage() {
     try {
       switch (selectedMode) {
         case "caption": {
+          if (compact && !cloud) {
+            const [detections, pixels] = await Promise.all([
+              InferenceApi.detect(image.dataUrl, "", baseUrl, "onnx", "fast"),
+              sampleImage(image.dataUrl),
+            ]);
+            setResult({caption: sceneCaption(detections.objects, pixels, captionLength)});
+            break;
+          }
           const r = await InferenceApi.caption(
             image.dataUrl,
             captionLength,
@@ -210,7 +224,7 @@ export default function AnalysisPage() {
             image.dataUrl,
             detectAll ? "" : selectedClass,
             baseUrl,
-            detector || selectedModelId,
+            compact ? "onnx" : detector || selectedModelId,
             selectedTier,
           );
           setResult({ objects: r.objects });
@@ -225,9 +239,7 @@ export default function AnalysisPage() {
             image.dataUrl,
             selectedClass,
             baseUrl,
-            ["caption", "query"].includes(selectedMode) && vision
-              ? vision
-              : selectedModelId,
+            compact ? "onnx" : selectedModelId,
             selectedTier,
           );
           setResult({ points: r.points });
@@ -258,6 +270,7 @@ export default function AnalysisPage() {
     }
   }, [
     image,
+    compact, cloud, unavailable,
     selectedMode,
     inputText,
     selectedClass,
@@ -421,7 +434,7 @@ export default function AnalysisPage() {
       return (
         <ResultCard
           icon={<Type size={18} />}
-          title="Generated Caption"
+          title={compact && !cloud ? "Scene summary" : "Generated Caption"}
           text={result.caption}
           onCopy={() => copyResultText(result.caption!)}
           copied={copied}
@@ -669,12 +682,35 @@ export default function AnalysisPage() {
 
         {/* Task Mode Selector Tabs */}
         <ModeSelector
+          compact={compact}
           selectedMode={selectedMode}
-          onModeChange={setSelectedMode}
+          onModeChange={mode => { if (compact && mode !== selectedMode) setVision(""); setSelectedMode(mode); }}
           disabled={isLoading}
         />
 
-        {/* MODEL SELECTION & PERFORMANCE CATEGORY SWITCHER */}
+        {compact ? (
+          <section className="space-y-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-sm">
+            {languageMode ? (
+              <>
+                <label className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  Vision engine
+                  <select aria-label="Vision model" className="rounded-lg border border-slate-500/40 bg-white p-2 dark:bg-slate-900"
+                    disabled={isLoading} value={cloud ? vision : ""}
+                    onChange={e => {setVision(e.target.value); setResult({}); setError(null);}}>
+                    <option value="">{selectedMode === "caption" ? "Scene summary · Free" : "Select a provider"}</option>
+                    {!localMode && ["gemini","openrouter","groq","huggingface"].map(p =>
+                      <option key={p} value={"cloud:"+p}>Cloud · {p}</option>)}
+                  </select>
+                </label>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {selectedMode === "caption" && !cloud
+                    ? "Uses YOLO26n detections and image colors. If no objects are found, the summary describes colors and lighting."
+                    : "Requires your own provider key in Settings. Running this sends the image to that provider and may incur charges."}
+                </p>
+              </>
+            ) : <strong>YOLO26n · ONNX Runtime</strong>}
+          </section>
+        ) : (
         <div className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm dark:border-violet-900/50 dark:bg-slate-900">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
@@ -794,19 +830,20 @@ export default function AnalysisPage() {
           </div>
         </div>
 
+        )}
         {/* Input Area (Prompt / Class) */}
         {renderInputArea()}
 
         {/* Analyze Button */}
         <button
           onClick={handleAnalyze}
-          disabled={isLoading}
+          disabled={isLoading || unavailable}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-600/30 transition hover:bg-violet-500 disabled:opacity-60"
         >
           {isLoading ? (
             <>
               <Loader2 size={18} className="animate-spin" /> Processing with{" "}
-              {activeModelInfo.name}…
+              {compact ? (languageMode && cloud ? vision.slice(6) : "YOLO26n") : activeModelInfo.name}…
             </>
           ) : (
             <>

@@ -7,17 +7,53 @@ interface ModeSelectorProps {
   selectedMode: AnalysisMode;
   onModeChange: (mode: AnalysisMode) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
-const MODES: { key: AnalysisMode; label: string; icon: typeof Type; hint: string }[] = [
-  { key: "caption", label: "Caption", icon: Type, hint: "BLIP — describe the image" },
-  { key: "query", label: "Query", icon: HelpCircle, hint: "BLIP-VQA — ask a question" },
-  { key: "detect", label: "Detect", icon: Scan, hint: "YOLOv8 — bounding boxes" },
-  { key: "point", label: "Point", icon: MapPin, hint: "YOLOv8 — object centers" },
-  { key: "segment", label: "Segment", icon: Scissors, hint: "YOLOv8-seg — mask + cutout" },
+const MODES: {
+  key: AnalysisMode;
+  label: string;
+  icon: typeof Type;
+  hint: string;
+}[] = [
+  {
+    key: "caption",
+    label: "Caption",
+    icon: Type,
+    hint: "BLIP — describe the image",
+  },
+  {
+    key: "query",
+    label: "Query",
+    icon: HelpCircle,
+    hint: "BLIP-VQA — ask a question",
+  },
+  {
+    key: "detect",
+    label: "Detect",
+    icon: Scan,
+    hint: "YOLOv8 — bounding boxes",
+  },
+  {
+    key: "point",
+    label: "Point",
+    icon: MapPin,
+    hint: "YOLOv8 — object centers",
+  },
+  {
+    key: "segment",
+    label: "Segment",
+    icon: Scissors,
+    hint: "YOLOv8-seg — mask + cutout",
+  },
 ];
 
-export function ModeSelector({ selectedMode, onModeChange, disabled }: ModeSelectorProps) {
+export function ModeSelector({
+  selectedMode,
+  onModeChange,
+  disabled,
+  compact,
+}: ModeSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2">
       {MODES.map((m) => {
@@ -26,9 +62,15 @@ export function ModeSelector({ selectedMode, onModeChange, disabled }: ModeSelec
         return (
           <button
             key={m.key}
-            disabled={disabled}
+            disabled={disabled || (compact && m.key === "segment")}
             onClick={() => onModeChange(m.key)}
-            title={m.hint}
+            title={
+              compact
+                ? m.key === "segment"
+                  ? "Segmentation requires the full vision server"
+                  : m.label
+                : m.hint
+            }
             className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition disabled:opacity-50 ${
               active
                 ? "border-brand bg-brand text-white shadow-sm"
@@ -37,6 +79,7 @@ export function ModeSelector({ selectedMode, onModeChange, disabled }: ModeSelec
           >
             <Icon size={16} />
             {m.label}
+            {compact && m.key === "segment" && " · Local"}
           </button>
         );
       })}
