@@ -92,7 +92,7 @@ def detect(image, query, conf, name):
                 target,color=parse(query)
                 if not matches(label,target):
                     continue
-                if color and score_color_crop(np.array(image.crop((x,y,r,b)))[:,:,::-1],color)<.12:
+                if color and score_color_crop(np.array(image.crop((x,y,r,b)))[:,:,::-1],color,label)<.12:
                     continue
             row=dict(label=label,x_min=x/w,y_min=y/h,x_max=r/w,y_max=b/h,
                      confidence=float(score),sources=[name],status="uncertain")

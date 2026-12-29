@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useAuth } from "@/context/AuthContext";
 import { getSupabase } from "@/lib/supabaseClient";
+import { ScanVolume } from "@/components/ScanVolume";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck, ArrowRight } from "lucide-react";
@@ -129,7 +130,7 @@ export default function Login() {
     }
   }
   return (
-    <main className="grid min-h-screen md:grid-cols-2">
+    <main className="nova-login grid min-h-screen md:grid-cols-2">
       <section className="aurora grid content-center p-[10%] text-white">
         <Link href="/">◈　SceneAI</Link>
         <h1 className="my-7 text-5xl font-bold tracking-tight lg:text-7xl">

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./studio.css";
 import { Providers } from "@/context/Providers";
 
 export const metadata: Metadata = {
-  icons:{icon:"/scene.svg"},
+  icons: { icon: "/scene.svg" },
   title: "SceneAI — AI workspace",
   description:
     "A production-ready workspace for dataset labeling, model training, and computer-vision inference.",

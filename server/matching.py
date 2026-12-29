@@ -37,7 +37,7 @@ def matches(name, query):
     return query in ("", "all", "everything", "any", name) or query in ALIASES.get(name, ())
 
 
-def score_color_crop(crop_bgr, color_name):
+def score_color_crop(crop_bgr, color_name, label=""):
     if crop_bgr is None or crop_bgr.size == 0:
         return 0.0
     hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
@@ -64,6 +64,28 @@ def score_color_crop(crop_bgr, color_name):
         mask = cv2.inRange(hsv, (10, 70, 70), (20, 255, 255))
     else:
         return 0.0
+    if label.lower() in {"car", "bus", "truck"} and cn in COLORS:
+        # Glass reflects the sky. Require evidence on the body, away from
+        # adjacent vehicles, the road, license plates and the windshield.
+        h, w = mask.shape
+        if min(h, w) < 10:
+            return 0.0
+        if cn in {"blue", "cyan", "green", "red", "yellow", "gold",
+                  "orange", "purple", "violet"}:
+            mask[hsv[:, :, 1] < 90] = 0
+        if cn == "blue":
+            # Reject low-saturation blue-gray glass and cyan reflections.
+            mask = cv2.inRange(hsv, (101, 135, 48), (132, 255, 255))
+            if np.count_nonzero(mask) < .20 * mask.size:
+                return 0.0
+        body = mask[int(.48*h):int(.83*h), int(.13*w):int(.87*w)]
+        coverage = float(np.count_nonzero(body) / body.size)
+        if coverage < .28:
+            return 0.0
+        # A small blue plate or a narrow stripe is not paint.
+        if np.mean(np.mean(body > 0, axis=1) >= .25) < .4:
+            return 0.0
+        return coverage
     return float(np.sum(mask > 0) / mask.size)
 
 

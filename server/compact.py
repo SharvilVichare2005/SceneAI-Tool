@@ -54,7 +54,7 @@ def detect(image, query, conf, model):
             left,top,right,bottom = np.clip([(a-x)/nw,(b-y)/nh,(a+bw-x)/nw,(b+bh-y)/nh],0,1).tolist()
             if right<=left or bottom<=top:
                 continue
-            if color and score_color_crop(image[int(top*h):int(bottom*h),int(left*w):int(right*w)],color)<.12:
+            if color and score_color_crop(image[int(top*h):int(bottom*h),int(left*w):int(right*w)],color,label)<.12:
                 continue
             rows.append(dict(label=label,x_min=left,y_min=top,x_max=right,y_max=bottom,
                              confidence=float(scores[i]),sources=["onnx"],status="uncertain"))

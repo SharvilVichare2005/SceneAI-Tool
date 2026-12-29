@@ -222,7 +222,7 @@ class ModelManager:
             if color:
                 crop = img_np[int(box["y_min"]*H):int(box["y_max"]*H),
                               int(box["x_min"]*W):int(box["x_max"]*W)]
-                box["color_score"] = score_color_crop(crop, color)
+                box["color_score"] = score_color_crop(crop, color, box["label"])
                 if box["color_score"] < .12:
                     continue
             if query and query != "all":
@@ -265,7 +265,7 @@ class ModelManager:
 
             color_score = 0.0
             if target_color and crop.size > 0:
-                color_score = score_color_crop(crop, target_color)
+                color_score = score_color_crop(crop, target_color, raw_name)
             if target_color and color_score < .12:
                 continue
 

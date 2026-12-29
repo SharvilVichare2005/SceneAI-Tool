@@ -2,6 +2,12 @@
 
 [Open the hosted studio](https://sceneai-tool-production.up.railway.app) | [Admin sign-in](https://sceneai-tool-production.up.railway.app/login/admin)
 
+### Vision studio
+
+Open [Analyze image](https://sceneai-tool-production.up.railway.app/analysis) and upload a photo. Use **Point** to locate objects, **Labels** to compare with the original and **3D view** to separate the annotation and image layers. The 3D preview illustrates the layers and does not estimate depth. **Caption** on the hosted service summarizes detected objects and sampled colors.
+
+Vehicle color searches now check paint coverage away from windows and neighboring cars. The filter favors fewer false matches. It can miss pale blue, distant, cropped or partially hidden cars. Confirm results against the original before using them as labels.
+
 The hosted demo uses a separate CPU service for YOLO26n detection and point prompts. To build it, export the verified model with `server/export_cpu.py`, include `exports/yolo26n.onnx` in an isolated build context alongside the server Python modules, and build with `server/Dockerfile.compact`. Configure `SUPABASE_URL` for JWT checks. Keep the worker private. Training, SAM 3, OCR, and Qwen require the full workstation setup. Trial availability depends on the remaining hosting allowance.
 
 A computer vision workspace for annotation, segmentation, dataset review and model training.

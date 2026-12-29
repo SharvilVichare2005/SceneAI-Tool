@@ -2,6 +2,8 @@
 import { ImageUploader } from "@/components/ImageUploader";
 import { setSelectedImage } from "@/services/imageStore";
 import { sampleImage, sceneCaption } from "@/lib/sceneCaption";
+import { ScanVolume } from "@/components/ScanVolume";
+import { Box, Eye, EyeOff, ScanLine, Layers3 } from "lucide-react";
 import { localMode } from "@/lib/local";
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -95,19 +97,32 @@ export default function AnalysisPage() {
   const [image, setImage] = useState<ReturnType<typeof getSelectedImage>>(null);
   const [selectedMode, setSelectedMode] = useState<AnalysisMode>("detect");
   const [vision, setVision] = useState("");
-  const [engines, setEngines] = useState<{cuda:boolean; qwen35:boolean; sam3:boolean; compact?:boolean}>();
+  const [engines, setEngines] = useState<{
+    cuda: boolean;
+    qwen35: boolean;
+    sam3: boolean;
+    compact?: boolean;
+  }>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/inference/model", {signal: controller.signal, cache: "no-store"})
-      .then(r=>r.ok?r.json():null)
-      .then(data=>{if(data?.capabilities) setEngines(data.capabilities);if(data?.capabilities?.compact)setDetector("onnx");})
-      .catch(()=>{});
-    return ()=>controller.abort();
+    fetch("/api/inference/model", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.capabilities) setEngines(data.capabilities);
+        if (data?.capabilities?.compact) setDetector("onnx");
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
   const compact = engines ? !!engines.compact : !localMode;
   const languageMode = selectedMode === "caption" || selectedMode === "query";
   const cloud = vision.startsWith("cloud:");
-  const unavailable = compact && (selectedMode === "segment" || (selectedMode === "query" && !cloud));
+  const unavailable =
+    compact &&
+    (selectedMode === "segment" || (selectedMode === "query" && !cloud));
   const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
   const [detector, setDetector] = useState("");
   const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
@@ -124,6 +139,8 @@ export default function AnalysisPage() {
     null,
   );
 
+  const [depth, setDepth] = useState(false);
+  const [visible, setVisible] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
 
@@ -135,7 +152,7 @@ export default function AnalysisPage() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [image?.dataUrl]);
 
   // Load image on mount
   useEffect(() => {
@@ -149,8 +166,25 @@ export default function AnalysisPage() {
   useEffect(() => {
     setResult({});
     setError(null);
+    setSelectedClass("");
     setDetectAll(selectedMode === "detect");
   }, [selectedMode]);
+
+  useEffect(() => {
+    setResult({});
+    setError(null);
+    setVisible(true);
+    setHighlightedBoxIndex(null);
+  }, [
+    selectedClass,
+    detectAll,
+    image?.dataUrl,
+    selectedMode,
+    vision,
+    detector,
+    captionLength,
+    inputText,
+  ]);
 
   // When tier changes, update default selected model
   const handleTierChange = (tier: ModelTier) => {
@@ -173,6 +207,8 @@ export default function AnalysisPage() {
       setError("No image selected");
       return;
     }
+    setVisible(true);
+    setResult({});
     setIsLoading(true);
     setError(null);
     try {
@@ -183,7 +219,9 @@ export default function AnalysisPage() {
               InferenceApi.detect(image.dataUrl, "", baseUrl, "onnx", "fast"),
               sampleImage(image.dataUrl),
             ]);
-            setResult({caption: sceneCaption(detections.objects, pixels, captionLength)});
+            setResult({
+              caption: sceneCaption(detections.objects, pixels, captionLength),
+            });
             break;
           }
           const r = await InferenceApi.caption(
@@ -270,7 +308,9 @@ export default function AnalysisPage() {
     }
   }, [
     image,
-    compact, cloud, unavailable,
+    compact,
+    cloud,
+    unavailable,
     selectedMode,
     inputText,
     selectedClass,
@@ -358,8 +398,8 @@ export default function AnalysisPage() {
       selectedMode === "detect"
         ? "Object class or colour and class"
         : selectedMode === "point"
-          ? "Object or Search Prompt to Locate Points"
-          : "Object or Search Prompt to Segment";
+          ? "Find an object"
+          : "Object to segment";
 
     return (
       <div className="space-y-2.5">
@@ -368,7 +408,7 @@ export default function AnalysisPage() {
             {label}
           </p>
           <span className="text-[11px] text-slate-400">
-            Type to search or pick quick filter
+            Try “blue car” or “person”
           </span>
         </div>
 
@@ -406,7 +446,7 @@ export default function AnalysisPage() {
           value={selectedClass}
           onChange={(val) => {
             setSelectedClass(val);
-            if (val) setDetectAll(false);
+            setDetectAll(!val && selectedMode === "detect");
           }}
           disabled={isLoading}
           placeholder={
@@ -464,8 +504,10 @@ export default function AnalysisPage() {
             <div className="space-y-1 text-xs" aria-live="polite">
               {result.objects.map((box, index) => (
                 <p key={index}>
-                  {box.label} · {box.status === "confirmed" ? "Two models agree" : "Not sure"}
-                  {" · "}{box.sources?.join(" + ")}
+                  {box.label} ·{" "}
+                  {box.status === "confirmed" ? "Two models agree" : "Not sure"}
+                  {" · "}
+                  {box.sources?.join(" + ")}
                 </p>
               ))}
             </div>
@@ -540,7 +582,16 @@ export default function AnalysisPage() {
         <ResultCard
           icon={<MapPin size={18} />}
           title="Point Markers"
-          text={`${result.points.length} point coordinate${result.points.length === 1 ? "" : "s"} found`}
+          text={
+            result.points.length
+              ? result.points.length +
+                (result.points.length === 1 ? " match for " : " matches for ") +
+                selectedClass +
+                ". Hover or focus a marker for its coordinates."
+              : "No confident matches for " +
+                selectedClass +
+                ". Try a broader search."
+          }
         />
       );
     }
@@ -610,15 +661,12 @@ export default function AnalysisPage() {
 
   if (!image) {
     return (
-      <div className="min-h-screen bg-[#f7f8fc] dark:bg-slate-950">
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-24 text-center">
-          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-950/50">
-            <Sparkles size={28} />
-          </div>
-          <h2 className="text-xl font-bold">No image selected for analysis</h2>
-          <p className="text-xs text-slate-500">
-            Upload an image, capture a photo or open a saved dataset.
-          </p>
+      <div className="vision-lab lab-empty">
+        <div className="empty-card">
+          <ScanVolume />
+          <span className="lab-tag">SceneAI / Vision studio</span>
+          <h1>Analyze an image</h1>
+          <p>Find objects, pinpoint details or generate a scene summary.</p>
           <ImageUploader
             onSelected={(img) => {
               setSelectedImage(img);
@@ -641,20 +689,20 @@ export default function AnalysisPage() {
     MODEL_PRESETS[selectedTier][0];
 
   return (
-    <div className="min-h-screen bg-[#f7f8fc] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+    <div className="vision-lab">
+      <div className="lab-shell">
+        <div className="lab-title">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              AI Vision &amp; Annotation Studio
-            </h1>
-            <p className="text-xs text-slate-500">
-              Interactive detection, segmentation &amp; VQA reasoning
-            </p>
+            <ScanVolume />
+            <div>
+              <span className="lab-tag">Workspace / Computer vision</span>
+              <h1>Vision studio</h1>
+            </div>
           </div>
           <button
+            disabled={isLoading}
             onClick={() => {
+              setDepth(false);
               clearSelectedImage();
               setImage(null);
               setResult({});
@@ -665,195 +713,317 @@ export default function AnalysisPage() {
           </button>
         </div>
 
-        {/* Image Canvas Container */}
-        <div
-          ref={containerRef}
-          className="relative mx-auto w-full overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 shadow-md dark:border-slate-800 dark:bg-slate-900"
-          style={{ aspectRatio: `${image.width} / ${image.height}` }}
-        >
-          <img
-            src={image.dataUrl}
-            alt="analysis target"
-            className="h-full w-full object-contain"
-          />
-          {renderOverlays()}
-          {isLoading && <div aria-hidden className="sweep active-beam"/>}
-        </div>
-
-        {/* Task Mode Selector Tabs */}
-        <ModeSelector
-          compact={compact}
-          selectedMode={selectedMode}
-          onModeChange={mode => { if (compact && mode !== selectedMode) setVision(""); setSelectedMode(mode); }}
-          disabled={isLoading}
-        />
-
-        {compact ? (
-          <section className="space-y-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-sm">
-            {languageMode ? (
-              <>
-                <label className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-                  Vision engine
-                  <select aria-label="Vision model" className="rounded-lg border border-slate-500/40 bg-white p-2 dark:bg-slate-900"
-                    disabled={isLoading} value={cloud ? vision : ""}
-                    onChange={e => {setVision(e.target.value); setResult({}); setError(null);}}>
-                    <option value="">{selectedMode === "caption" ? "Scene summary · Free" : "Select a provider"}</option>
-                    {!localMode && ["gemini","openrouter","groq","huggingface"].map(p =>
-                      <option key={p} value={"cloud:"+p}>Cloud · {p}</option>)}
-                  </select>
-                </label>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {selectedMode === "caption" && !cloud
-                    ? "Uses YOLO26n detections and image colors. If no objects are found, the summary describes colors and lighting."
-                    : "Requires your own provider key in Settings. Running this sends the image to that provider and may incur charges."}
-                </p>
-              </>
-            ) : <strong>YOLO26n · ONNX Runtime</strong>}
-          </section>
-        ) : (
-        <div className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm dark:border-violet-900/50 dark:bg-slate-900">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <Cpu size={17} className="text-violet-600 dark:text-violet-400" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                Select Model Category:
+        <div className="lab-grid">
+          <section className="viewport">
+            <header>
+              <span>
+                <ScanLine size={16} /> Viewport
               </span>
-            </div>
-
-            {/* Performance Tier Tabs (Fast vs Balanced vs High Precision) */}
-            <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => handleTierChange("fast")}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                  selectedTier === "fast"
-                    ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
-                }`}
-              >
-                <Zap size={13} className="text-amber-500" />
-                <span>Fast</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleTierChange("balanced")}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                  selectedTier === "balanced"
-                    ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
-                }`}
-              >
-                <Target size={13} className="text-cyan-500" />
-                <span>Balanced</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleTierChange("high")}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                  selectedTier === "high"
-                    ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
-                }`}
-              >
-                <Brain size={13} className="text-emerald-500" />
-                <span>High Precision</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Model Sub-Option Selector */}
-          <div className="mt-3.5 flex flex-col justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:flex-row sm:items-center">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold text-slate-400">
-                Active Engine:
-              </span>
-              {(selectedMode === "caption" || selectedMode === "query") && (
-                <select
-                  className="p-2 bg-transparent"
-                  aria-label="Vision model"
-                  value={vision}
-                  onChange={(e) => setVision(e.target.value)}
-                >
-                  <option value="">BLIP</option>
-                  <option value="smolvlm">SmolVLM</option>
-                  {!localMode &&
-                    ["gemini", "openrouter", "groq", "huggingface"].map((p) => (
-                      <option key={p} value={"cloud:" + p}>
-                        Cloud · {p}
-                      </option>
-                    ))}
-                  <option value="qwen">Qwen3 VL</option>
-                  <option value="paddle">PaddleOCR · read text</option>
-                  <option value="qwen35" disabled={engines?.qwen35===false}>Qwen3.5-2B{engines?.qwen35===false?" · weights missing":" · local"}</option>
-                  <option value="florence">Florence 2 · caption / OCR</option>
-                </select>
-              )}
-              {selectedMode === "detect" && (
-                <label className="flex items-center gap-2 text-xs font-semibold">
-                  Detection engine
-                  <select className="rounded-lg border border-slate-500 p-2 bg-inherit" value={detector}
-                    disabled={isLoading || engines?.compact} onChange={e=>{setDetector(e.target.value);setResult({});}}>
-                    <option value="">Manual</option>
-                    <option value="auto">Auto · verify or search</option>
-                    <option value="yoloe">YOLOE · open vocabulary</option>
-                    <option value="rf">RF-DETR Nano · CPU</option>
-                    <option value="sam3" disabled={engines?.sam3===false}>SAM 3{engines?.sam3?" · CUDA":engines?.cuda?" · access required":" · requires access and CUDA"}</option>
-                    <option value="onnx">ONNX · CPU</option>
-                  </select>
-                </label>
-              )}
-              {!(selectedMode === "detect" && detector) && MODEL_PRESETS[selectedTier].map((m) => (
+              <div>
                 <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedModelId(m.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                    selectedModelId === m.id
-                      ? "bg-violet-600 text-white shadow-sm"
-                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  }`}
+                  aria-pressed={visible}
+                  onClick={() => setVisible(!visible)}
+                  title="Toggle annotations"
                 >
-                  {m.name}
+                  {visible ? <Eye size={16} /> : <EyeOff size={16} />} Labels
                 </button>
-              ))}
+                <button aria-pressed={depth} onClick={() => setDepth(!depth)}>
+                  <Box size={16} /> 3D view
+                </button>
+              </div>
+            </header>
+            <div className={depth ? "lab-stage raised" : "lab-stage"}>
+              <div
+                ref={containerRef}
+                className="lab-plane"
+                style={{
+                  aspectRatio: image.width / image.height,
+                  maxWidth: "calc(64vh * " + aspect + ")",
+                }}
+              >
+                <img
+                  src={image.dataUrl}
+                  alt="analysis target"
+                  className="h-full w-full object-contain"
+                />
+                <div className="depth-grid" />
+                <div className="lab-marks">{visible && renderOverlays()}</div>
+                {isLoading && <div aria-hidden className="sweep active-beam" />}
+              </div>
             </div>
-
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span>{selectedMode === "detect" && detector ? detector === "yoloe" ? "Comma-separated objects or leave blank for suggestions" : detector === "auto" ? "YOLO26n + verification · YOLOE for unknown classes" : detector === "rf" ? "RF-DETR Nano · COCO" : detector === "sam3" ? "Enter an object phrase" : "YOLO26n · ONNX Runtime" : activeModelInfo.accuracy}</span>
-              <span>&bull;</span>
-              <span className="text-emerald-600 font-bold dark:text-emerald-400">
-                {selectedMode === "detect" && detector ? "Variable latency" : activeModelInfo.latency}
+            <footer>
+              <span>
+                {image.width} × {image.height} PX
               </span>
-            </div>
-          </div>
+              <span aria-live="polite">
+                {isLoading
+                  ? "Analyzing…"
+                  : result.points
+                    ? result.points.length + " points"
+                    : result.objects
+                      ? result.objects.length + " detections"
+                      : depth
+                        ? "Layer preview"
+                        : "Fit to frame"}
+              </span>
+            </footer>
+          </section>
+          <aside className="lab-tools">
+            <h2>
+              <Layers3 size={18} /> Analysis tools
+            </h2>
+
+            <ModeSelector
+              compact={compact}
+              selectedMode={selectedMode}
+              onModeChange={(mode) => {
+                if (compact && mode !== selectedMode) setVision("");
+                setSelectedMode(mode);
+              }}
+              disabled={isLoading}
+            />
+
+            {compact ? (
+              <section className="lab-engine space-y-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-sm">
+                {languageMode ? (
+                  <>
+                    <label className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                      Vision engine
+                      <select
+                        aria-label="Vision model"
+                        className="rounded-lg border border-slate-500/40 bg-white p-2 dark:bg-slate-900"
+                        disabled={isLoading}
+                        value={cloud ? vision : ""}
+                        onChange={(e) => {
+                          setVision(e.target.value);
+                          setResult({});
+                          setError(null);
+                        }}
+                      >
+                        <option value="">
+                          {selectedMode === "caption"
+                            ? "Scene summary · Free"
+                            : "Select a provider"}
+                        </option>
+                        {!localMode &&
+                          ["gemini", "openrouter", "groq", "huggingface"].map(
+                            (p) => (
+                              <option key={p} value={"cloud:" + p}>
+                                Cloud · {p}
+                              </option>
+                            ),
+                          )}
+                      </select>
+                    </label>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {selectedMode === "caption" && !cloud
+                        ? "Uses YOLO26n detections and image colors. If no objects are found, the summary describes colors and lighting."
+                        : "Requires your own provider key in Settings. Running this sends the image to that provider and may incur charges."}
+                    </p>
+                  </>
+                ) : (
+                  <strong>YOLO26n · ONNX Runtime</strong>
+                )}
+              </section>
+            ) : (
+              <div className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm dark:border-violet-900/50 dark:bg-slate-900">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div className="flex items-center gap-2">
+                    <Cpu
+                      size={17}
+                      className="text-violet-600 dark:text-violet-400"
+                    />
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Select Model Category:
+                    </span>
+                  </div>
+
+                  {/* Performance Tier Tabs (Fast vs Balanced vs High Precision) */}
+                  <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold dark:bg-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => handleTierChange("fast")}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                        selectedTier === "fast"
+                          ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
+                          : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                      }`}
+                    >
+                      <Zap size={13} className="text-amber-500" />
+                      <span>Fast</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleTierChange("balanced")}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                        selectedTier === "balanced"
+                          ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
+                          : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                      }`}
+                    >
+                      <Target size={13} className="text-cyan-500" />
+                      <span>Balanced</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleTierChange("high")}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                        selectedTier === "high"
+                          ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-300"
+                          : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                      }`}
+                    >
+                      <Brain size={13} className="text-emerald-500" />
+                      <span>High Precision</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Model Sub-Option Selector */}
+                <div className="mt-3.5 flex flex-col justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:flex-row sm:items-center">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      Active Engine:
+                    </span>
+                    {(selectedMode === "caption" ||
+                      selectedMode === "query") && (
+                      <select
+                        className="p-2 bg-transparent"
+                        aria-label="Vision model"
+                        value={vision}
+                        onChange={(e) => setVision(e.target.value)}
+                      >
+                        <option value="">BLIP</option>
+                        <option value="smolvlm">SmolVLM</option>
+                        {!localMode &&
+                          ["gemini", "openrouter", "groq", "huggingface"].map(
+                            (p) => (
+                              <option key={p} value={"cloud:" + p}>
+                                Cloud · {p}
+                              </option>
+                            ),
+                          )}
+                        <option value="qwen">Qwen3 VL</option>
+                        <option value="paddle">PaddleOCR · read text</option>
+                        <option
+                          value="qwen35"
+                          disabled={engines?.qwen35 === false}
+                        >
+                          Qwen3.5-2B
+                          {engines?.qwen35 === false
+                            ? " · weights missing"
+                            : " · local"}
+                        </option>
+                        <option value="florence">
+                          Florence 2 · caption / OCR
+                        </option>
+                      </select>
+                    )}
+                    {selectedMode === "detect" && (
+                      <label className="flex items-center gap-2 text-xs font-semibold">
+                        Detection engine
+                        <select
+                          className="rounded-lg border border-slate-500 p-2 bg-inherit"
+                          value={detector}
+                          disabled={isLoading || engines?.compact}
+                          onChange={(e) => {
+                            setDetector(e.target.value);
+                            setResult({});
+                          }}
+                        >
+                          <option value="">Manual</option>
+                          <option value="auto">Auto · verify or search</option>
+                          <option value="yoloe">YOLOE · open vocabulary</option>
+                          <option value="rf">RF-DETR Nano · CPU</option>
+                          <option
+                            value="sam3"
+                            disabled={engines?.sam3 === false}
+                          >
+                            SAM 3
+                            {engines?.sam3
+                              ? " · CUDA"
+                              : engines?.cuda
+                                ? " · access required"
+                                : " · requires access and CUDA"}
+                          </option>
+                          <option value="onnx">ONNX · CPU</option>
+                        </select>
+                      </label>
+                    )}
+                    {!(selectedMode === "detect" && detector) &&
+                      MODEL_PRESETS[selectedTier].map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setSelectedModelId(m.id)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                            selectedModelId === m.id
+                              ? "bg-violet-600 text-white shadow-sm"
+                              : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
+                        >
+                          {m.name}
+                        </button>
+                      ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span>
+                      {selectedMode === "detect" && detector
+                        ? detector === "yoloe"
+                          ? "Comma-separated objects or leave blank for suggestions"
+                          : detector === "auto"
+                            ? "YOLO26n + verification · YOLOE for unknown classes"
+                            : detector === "rf"
+                              ? "RF-DETR Nano · COCO"
+                              : detector === "sam3"
+                                ? "Enter an object phrase"
+                                : "YOLO26n · ONNX Runtime"
+                        : activeModelInfo.accuracy}
+                    </span>
+                    <span>&bull;</span>
+                    <span className="text-emerald-600 font-bold dark:text-emerald-400">
+                      {selectedMode === "detect" && detector
+                        ? "Variable latency"
+                        : activeModelInfo.latency}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+            {/* Input Area (Prompt / Class) */}
+            <fieldset disabled={isLoading}>{renderInputArea()}</fieldset>
+
+            {/* Analyze Button */}
+            <button
+              onClick={handleAnalyze}
+              disabled={isLoading || unavailable}
+              className="lab-run flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-600/30 transition hover:bg-violet-500 disabled:opacity-60"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" /> Processing with{" "}
+                  {compact
+                    ? languageMode && cloud
+                      ? vision.slice(6)
+                      : "YOLO26n"
+                    : activeModelInfo.name}
+                  …
+                </>
+              ) : (
+                <>
+                  <Sparkles size={18} /> Run {selectedMode.toUpperCase()}{" "}
+                  Analysis
+                </>
+              )}
+            </button>
+
+            {/* Results Container */}
+            <div aria-live="polite">{renderResult()}</div>
+          </aside>
         </div>
-
-        )}
-        {/* Input Area (Prompt / Class) */}
-        {renderInputArea()}
-
-        {/* Analyze Button */}
-        <button
-          onClick={handleAnalyze}
-          disabled={isLoading || unavailable}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-600/30 transition hover:bg-violet-500 disabled:opacity-60"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 size={18} className="animate-spin" /> Processing with{" "}
-              {compact ? (languageMode && cloud ? vision.slice(6) : "YOLO26n") : activeModelInfo.name}…
-            </>
-          ) : (
-            <>
-              <Sparkles size={18} /> Run {selectedMode.toUpperCase()} Analysis
-            </>
-          )}
-        </button>
-
-        {/* Results Container */}
-        {renderResult()}
       </div>
     </div>
   );

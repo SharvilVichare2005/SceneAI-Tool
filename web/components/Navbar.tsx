@@ -17,7 +17,7 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronRight,
+  Orbit,
   Layers,
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
@@ -116,8 +116,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
     </nav>
   );
   return (
-    <div className="console">
-      <aside>{nav}</aside>
+    <div className="console nova">
       <dialog ref={drawer} aria-label="Navigation">
         <button
           className="absolute right-3 top-5 text-white"
@@ -131,17 +130,45 @@ export function Frame({ children }: { children: React.ReactNode }) {
       <div className="min-w-0">
         <header className="command">
           <button
-            className="lg:hidden"
+            className="nova-menu"
             aria-label="Open menu"
             onClick={() => drawer.current?.showModal()}
           >
             <Menu />
           </button>
-          <span className="hidden sm:inline opacity-65">SceneAI</span>
-          <ChevronRight className="hidden sm:block opacity-40" size={15} />
-          <strong className="mr-auto">{t(active?.[1] || "Workspace")}</strong>
+          <Link className="nova-brand" href="/">
+            <Orbit size={25} />
+            SceneAI
+          </Link>
+          <nav aria-label="Studio" className="nova-links">
+            {links
+              .slice(0, 3)
+              .flatMap((section) => section.items)
+              .map(([url, label, Icon]) => (
+                <Link
+                  href={url}
+                  key={url}
+                  aria-current={current === url ? "page" : undefined}
+                >
+                  <Icon size={16} />
+                  {t(label)}
+                </Link>
+              ))}
+          </nav>
+          <strong className="nova-current">
+            {t(active?.[1] || "Workspace")}
+          </strong>
           <ServerStatusBadge />
           <ThemeToggle />
+          {!localMode && (
+            <button
+              className="nova-account"
+              aria-label="Account menu"
+              onClick={() => drawer.current?.showModal()}
+            >
+              {user?.name?.slice(0, 1).toUpperCase() || <User size={17} />}
+            </button>
+          )}
         </header>
         {children}
       </div>
