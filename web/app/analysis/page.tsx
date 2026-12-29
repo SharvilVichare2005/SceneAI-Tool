@@ -4,6 +4,7 @@ import { setSelectedImage } from "@/services/imageStore";
 import { sampleImage, sceneCaption } from "@/lib/sceneCaption";
 import { ScanVolume } from "@/components/ScanVolume";
 import { Box, Eye, EyeOff, ScanLine, Layers3 } from "lucide-react";
+import { Notebook, createTransfer } from "@/components/Notebook";
 import { localMode } from "@/lib/local";
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -102,6 +103,7 @@ export default function AnalysisPage() {
     qwen35: boolean;
     sam3: boolean;
     compact?: boolean;
+    paddle?: boolean;
     segment?: boolean;
   }>();
   useEffect(() => {
@@ -120,10 +122,13 @@ export default function AnalysisPage() {
   }, []);
   const compact = engines ? !!engines.compact : !localMode;
   const languageMode = selectedMode === "caption" || selectedMode === "query";
-  const cloud = vision.startsWith("cloud:");
+  const [code, setCode] = useState("");
+  const notebook = vision === "sam3-colab" || vision === "qwen-colab";
+  const cloud = vision.startsWith("cloud:") || vision === "paddle" || notebook;
   const unavailable =
     compact &&
-    ((selectedMode === "segment" && !engines?.segment) || (selectedMode === "query" && !cloud));
+    ((selectedMode === "segment" && !engines?.segment) ||
+      (selectedMode === "query" && !cloud));
   const [selectedTier, setSelectedTier] = useState<ModelTier>("fast");
   const [detector, setDetector] = useState("");
   const [selectedModelId, setSelectedModelId] = useState<string>("yolo26n");
@@ -132,6 +137,10 @@ export default function AnalysisPage() {
   const [result, setResult] = useState<ResultType>({});
   const [inputText, setInputText] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
+  useEffect(
+    () => setCode(""),
+    [vision, image?.dataUrl, inputText, selectedMode, selectedClass],
+  );
   const [detectAll, setDetectAll] = useState(false);
   const [captionLength, setCaptionLength] = useState<CaptionLength>("normal");
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
@@ -213,6 +222,23 @@ export default function AnalysisPage() {
     setIsLoading(true);
     setError(null);
     try {
+      if (notebook) {
+        const prompt =
+          selectedMode === "segment"
+            ? selectedClass.trim()
+            : selectedMode === "query"
+              ? inputText.trim()
+              : "Describe the image.";
+        if (!prompt) throw Error("Enter a question or an object to segment.");
+        setCode(
+          await createTransfer({
+            task: vision === "sam3-colab" ? "sam3" : "qwen",
+            image_url: image.dataUrl,
+            prompt,
+          }),
+        );
+        return;
+      }
       switch (selectedMode) {
         case "caption": {
           if (compact && !cloud) {
@@ -311,6 +337,7 @@ export default function AnalysisPage() {
     image,
     compact,
     cloud,
+    notebook,
     unavailable,
     selectedMode,
     inputText,
@@ -475,7 +502,13 @@ export default function AnalysisPage() {
       return (
         <ResultCard
           icon={<Type size={18} />}
-          title={compact && !cloud ? "Scene summary" : "Generated Caption"}
+          title={
+            vision === "paddle"
+              ? "Extracted text"
+              : compact && !cloud
+                ? "Scene summary"
+                : "Generated Caption"
+          }
           text={result.caption}
           onCopy={() => copyResultText(result.caption!)}
           copied={copied}
@@ -775,7 +808,8 @@ export default function AnalysisPage() {
             </h2>
 
             <ModeSelector
-              compact={compact} canSegment={engines?.segment}
+              compact={compact}
+              canSegment={engines?.segment}
               selectedMode={selectedMode}
               onModeChange={(mode) => {
                 if (compact && mode !== selectedMode) setVision("");
@@ -806,6 +840,12 @@ export default function AnalysisPage() {
                             ? "Scene summary · Free"
                             : "Select a provider"}
                         </option>
+                        {selectedMode === "caption" && engines?.paddle && (
+                          <option value="paddle">PaddleOCR · Read text</option>
+                        )}
+                        {!localMode && (
+                          <option value="qwen-colab">Qwen3.5-2B · Colab</option>
+                        )}
                         {!localMode &&
                           ["gemini", "openrouter", "groq", "huggingface"].map(
                             (p) => (
@@ -817,14 +857,41 @@ export default function AnalysisPage() {
                       </select>
                     </label>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
-                      {selectedMode === "caption" && !cloud
-                        ? "Uses YOLO26n detections and image colors. If no objects are found, the summary describes colors and lighting."
-                        : "Requires your own provider key in Settings. Running this sends the image to that provider and may incur charges."}
+                      {notebook
+                        ? "Interactive Colab session. Run the notebook to return your result."
+                        : vision === "paddle"
+                          ? "Read printed text with PP-OCRv4 on the cloud CPU."
+                          : selectedMode === "caption" && !cloud
+                            ? "Uses YOLO26n detections and image colors. If no objects are found, the summary describes colors and lighting."
+                            : "Requires your own provider key in Settings. Running this sends the image to that provider and may incur charges."}
                     </p>
                   </>
                 ) : (
-                  <div><strong>YOLO26n · Cloud CPU</strong>
-                  <p className="mt-1 text-xs">{selectedMode==="segment"?"Outlines the strongest match with GrabCut.":"Car searches scan overlapping regions. Color is estimated from visible paint."}</p></div>
+                  <div>
+                    {selectedMode === "segment" && !localMode ? (
+                      <select
+                        aria-label="Segmentation engine"
+                        disabled={isLoading}
+                        value={vision}
+                        onChange={(e) => {
+                          setVision(e.target.value);
+                          setResult({});
+                        }}
+                      >
+                        <option value="">YOLO26n + GrabCut · Cloud CPU</option>
+                        <option value="sam3-colab">SAM 3 · Colab</option>
+                      </select>
+                    ) : (
+                      <strong>YOLO26n · Cloud CPU</strong>
+                    )}
+                    <p className="mt-1 text-xs">
+                      {notebook
+                        ? "Interactive notebook. Requires approved Hugging Face access."
+                        : selectedMode === "segment"
+                          ? "Outlines the strongest match with GrabCut."
+                          : "Car searches scan overlapping regions. Color is estimated from visible paint."}
+                    </p>
+                  </div>
                 )}
               </section>
             ) : (
@@ -996,7 +1063,11 @@ export default function AnalysisPage() {
               </div>
             )}
             {/* Input Area (Prompt / Class) */}
-            <fieldset disabled={isLoading}>{renderInputArea()}</fieldset>
+            {!(
+              selectedMode === "caption" &&
+              (notebook || vision === "paddle")
+            ) && <fieldset disabled={isLoading}>{renderInputArea()}</fieldset>}
+            {code && <Notebook key={code} code={code} />}
 
             {/* Analyze Button */}
             <button
@@ -1008,16 +1079,22 @@ export default function AnalysisPage() {
                 <>
                   <Loader2 size={18} className="animate-spin" /> Processing with{" "}
                   {compact
-                    ? languageMode && cloud
-                      ? vision.slice(6)
-                      : "YOLO26n"
+                    ? notebook
+                      ? "Colab"
+                      : vision === "paddle"
+                        ? "PaddleOCR"
+                        : languageMode && cloud
+                          ? vision.slice(6)
+                          : "YOLO26n"
                     : activeModelInfo.name}
                   …
                 </>
               ) : (
                 <>
-                  <Sparkles size={18} /> Run {selectedMode.toUpperCase()}{" "}
-                  Analysis
+                  <Sparkles size={18} />{" "}
+                  {notebook
+                    ? "Prepare Colab transfer"
+                    : "Run " + selectedMode.toUpperCase() + " Analysis"}
                 </>
               )}
             </button>

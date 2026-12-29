@@ -75,3 +75,4 @@ server/exports/
 
 .scene-web-release/
 .scene-api-release/
+.scene-ocr-test/

@@ -32,7 +32,11 @@ export default function Models() {
                   "CPU · Detector-guided",
                   "analysis",
                 ],
-                [
+                ["PaddleOCR","Read printed text","PP-OCRv4 / Cloud CPU","analysis"],
+                  ["SAM 3","Prompted segmentation","Interactive Colab / Access required","analysis"],
+                  ["Qwen3.5-2B","Caption and visual questions","Interactive Colab","analysis"],
+                  ["YOLO26n training","Full fine-tuning and ONNX export","Interactive Colab","datasets"],
+                  [
                   "Scene Fast",
                   "Train a crop classifier",
                   "Fixed YOLO proposals · Cloud CPU",

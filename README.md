@@ -191,3 +191,11 @@ See the [workflow guide and platform comparison](docs/platform-comparison.md) fo
 Under Projects, label and approve at least two images. Put examples of each class in the training portion before the validation split. Select Scene Fast, run training and review held-out crop accuracy in Training. Choose the completed run under Projects for predictions. This fits a classifier using color and texture features while keeping YOLO26n proposals fixed. It cannot recover objects missing from those proposals.
 
 The compact Docker image enables authenticated training with SCENE_COMPACT_TRAINING=1. Runs use worker storage, which can reset during redeployment. Download the NPZ weights before redeploying. These are classifier parameters, not complete YOLO checkpoints. The hosted app requires INTERNAL_AI_BACKEND_URL and never falls back to a workstation.
+
+### Free interactive compute
+
+PaddleOCR runs directly on the hosted CPU worker through RapidOCR with the PP-OCRv4 detection and recognition models. In Analyze image, choose Caption and PaddleOCR.
+
+For full YOLO26n training use Projects and approve labeled examples, then select Full YOLO26n training. For SAM 3 use Segment. For Qwen3.5-2B choose Caption or Query. Select Prepare Colab transfer and open the [SceneAI notebook](https://colab.research.google.com/github/SharvilVichare2005/SceneAI-Tool/blob/main/SceneAI.ipynb). Use a free runtime, run the cells interactively, and enter the private one-use code. The SAM 3 cell additionally needs a read token with access to facebook/sam3. Never put tokens into the notebook source.
+
+The API transfers selected images or approved samples to the chosen Colab session. Input expires after ten minutes or on first claim. A new transfer replaces the previous unclaimed one. The single web process holds transfers in memory, so a restart clears them. Use Check notebook result within two hours of claiming. Text and summaries return to SceneAI. Download masks, weights and ONNX files from the notebook Files panel before ending the session. Free accelerator availability varies. The notebook is interactive and does not run a public inference server.

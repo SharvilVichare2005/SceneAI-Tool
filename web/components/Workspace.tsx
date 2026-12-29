@@ -1,4 +1,5 @@
 "use client";
+import {Notebook,createTransfer} from "./Notebook";
 import { Tour } from "./Tour";
 import { Locale, useWords } from "./Locale";
 import { localStore as guestStore, accountStore, localMode } from "@/lib/local";
@@ -222,6 +223,7 @@ function Board() {
       select(files.length);
     });
   }
+  const [code,setCode]=useState("");
   const [epochs, setEpochs] = useState(3);
   async function train() {
     const labeled = files.filter(
@@ -241,6 +243,10 @@ function Board() {
         return {image_url:image.dataUrl,boxes:f.boxes};
       }));
       samples.push(...batch);
+    }
+    if(hosted && trainModel==="colab"){
+      setCode(await createTransfer({task:"yolo",epochs,validation,samples}));
+      return;
     }
     const response = await fetch("/api/training", {
       method: "POST",
@@ -725,15 +731,15 @@ function Board() {
                           <summary>Train a detector</summary>
                           <div className="flex flex-wrap gap-4 items-center mt-4">
                             <select
-                              value={hosted ? "scene-fast" : trainModel}
-                              onChange={(e) => setTrainModel(e.target.value)}
+                              value={hosted && trainModel!=="colab" ? "scene-fast" : trainModel}
+                              onChange={(e) => {setTrainModel(e.target.value);setCode("")}}
                             >
-                              {hosted ? <option value="scene-fast">Scene Fast · Cloud CPU</option> : ["yolo26n", "yolo11n", "yolov8n"].map((n) => (
+                              {hosted ? <><option value="scene-fast">Scene Fast · Cloud CPU</option><option value="colab">Full YOLO26n training · Colab</option></> : ["yolo26n", "yolo11n", "yolov8n"].map((n) => (
                                 <option key={n}>{n}</option>
                               ))}
                             </select>
                             <p className="text-xs leading-5">
-                              {hosted && "Trains a classifier on approved crops using fixed YOLO26n proposals. Include every class in the training split. Download weights before redeployment. "}Only approved labels enter training. Medical, industrial and agricultural use
+                              {hosted && trainModel==="colab"?"Train all model layers in an interactive Colab session. Save the resulting weights from Colab. ":hosted && "Trains a classifier on approved crops using fixed YOLO26n proposals. Include every class in the training split. Download weights before redeployment. "}Only approved labels enter training. Medical, industrial and agricultural use
                               requires separate domain data and evaluation.
                             </p>
                             <label>
@@ -773,8 +779,8 @@ function Board() {
                             disabled={dirty || epochs < 1 || epochs > 50}
                             onClick={() => run(train)}
                           >
-                            Start training
-                          </button>
+                            {trainModel==="colab"?"Prepare Colab transfer":"Start training"}</button>
+                          {code && <Notebook key={code} code={code}/>}
                         </details>
                         {image.data && (
                           <>

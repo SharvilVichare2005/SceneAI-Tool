@@ -90,7 +90,7 @@ async def add_security_headers(request: Request, call_next):
             request.state.user = jwt.decode(token, key.key, algorithms=["ES256","RS256"], audience="authenticated", issuer=issuer, options={"require":["sub","exp"]})
         except Exception:
             return JSONResponse({"detail":"Sign in required"}, 401)
-    if compact_mode and request.url.path.rstrip("/") in ("/caption","/query"):
+    if compact_mode and request.url.path.rstrip("/") in ("/query",):
         raise_msg = "Choose an available cloud provider for this task."
         return JSONResponse({"detail":raise_msg},503)
     if request.method == "POST":
@@ -295,7 +295,7 @@ def get_classes():
 @app.get("/model")
 def get_model():
     if compact_mode:
-        return {"model":"onnx","options":["onnx"],"capabilities":{"compact":True,"fastTraining":hosted_training,"segment":True,"sam3":False,"qwen35":False,"cuda":False}}
+        return {"model":"onnx","options":["onnx"],"capabilities":{"compact":True,"paddle":True,"fastTraining":hosted_training,"segment":True,"sam3":False,"qwen35":False,"cuda":False}}
     return {**manager.model_info(), "capabilities": extra_models.capabilities()}
 
 
@@ -315,6 +315,11 @@ def set_model(req: ModelReq):
 async def caption(req: CaptionReq):
     pil, _ = await run_in_threadpool(_decode, req.image_url)
     try:
+        if compact_mode:
+            if req.model != "paddle":
+                raise HTTPException(422,"Select PaddleOCR for cloud text extraction.")
+            from compact import read_text
+            return {"caption":await run_in_threadpool(read_text,pil)}
         if req.model in ("paddle","qwen35"):
             key = "answer" if isinstance(req,QueryReq) else "caption"
             if req.model=="paddle":

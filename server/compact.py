@@ -114,3 +114,17 @@ def outline(image, box):
         raise HTTPException(422,"Could not separate this object from its background.")
     poly = max(contours,key=cv2.contourArea).reshape(-1,2)/scale+[left,top]
     return poly.tolist(), [*poly.min(axis=0),*poly.max(axis=0)]
+
+
+@lru_cache(maxsize=1)
+def ocr_engine():
+    from rapidocr_onnxruntime import RapidOCR
+    return RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+
+
+def read_text(pil):
+    # Bundled PaddleOCR PP-OCRv4 models run on the authenticated CPU worker.
+    pil.thumbnail((1600,1600))
+    with _guard:
+        rows,_ = ocr_engine()(np.asarray(pil.convert("RGB"))[:,:,::-1].copy())
+    return "\n".join(row[1] for row in (rows or []) if row[2]>=.5) or "No readable text found."
