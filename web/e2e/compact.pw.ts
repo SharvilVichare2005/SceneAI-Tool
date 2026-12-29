@@ -73,6 +73,8 @@ test("point markers follow the displayed image and reset on a new search", async
     .setInputFiles("public/alpine.webp");
   await page.getByRole("button", { name: "Point", exact: true }).click();
   const search = page.getByPlaceholder(/locate points/);
+  await search.fill("bicycle");
+  await expect(page.getByText("Suggested Matching Classes")).toHaveCount(0);
   await search.fill("blue car");
   await page.getByRole("button", { name: /Run POINT/ }).click();
   const pins = page.locator(".scene-pin");

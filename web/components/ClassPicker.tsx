@@ -37,7 +37,9 @@ export function ClassPicker({
   return (
     <div className="space-y-2.5">
       {/* Search Input */}
-      <div className="relative">
+      <div className="relative" onBlur={event=>{
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpenSuggestions(false);
+      }} onKeyDown={event=>{if(event.key==="Escape") setOpenSuggestions(false);}}>
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
           <Search size={16} />
         </div>
@@ -67,12 +69,8 @@ export function ClassPicker({
         )}
 
         {/* Dropdown Suggestions */}
-        {openSuggestions && filtered.length > 0 && (
+        {openSuggestions && filtered.length > 0 && !filtered.some(c=>c.toLowerCase()===value.trim().toLowerCase()) && (
           <>
-            <div
-              className="fixed inset-0 z-10"
-              onClick={() => setOpenSuggestions(false)}
-            />
             <div className="absolute z-20 mt-1.5 max-h-52 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
               <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Suggested Matching Classes
