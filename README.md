@@ -4,6 +4,8 @@
 
 ### Vision studio
 
+![SceneAI Vision Studio in 3D view with two bicycle detections on the alpine cycling sample](images/sceneai-vision-studio.jpg)
+
 Open [Analyze image](https://sceneai-tool-production.up.railway.app/analysis) and upload a photo. Use **Point** to locate objects, **Labels** to compare with the original and **3D view** to separate the annotation and image layers. The 3D preview illustrates the layers and does not estimate depth. **Caption** on the hosted service summarizes detected objects and sampled colors.
 
 Car searches combine a full frame with 16 overlapping tiles, then merge duplicate boxes. Authenticated color queries reuse cached proposals for two minutes. Vehicle color searches check paint coverage away from windows and neighboring cars. The filter favors fewer false matches. It can miss pale blue, distant, cropped or partially hidden cars. Confirm results against the original before using them as labels.
